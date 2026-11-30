@@ -136,7 +136,7 @@ export default function Step3Quantity() {
     const size = item.size;
     const qty = sizeQuantities[size] || 0;
     const surcharge = sizePricing[size] !== undefined ? parseInt(sizePricing[size]) : (item.surcharge || 0);
-    const unitPrice = getSizePrice(size) || (basePrice + surcharge);
+    const unitPrice = getSizePrice(size);
     const subtotal = unitPrice * qty;
 
     return (

@@ -8,6 +8,18 @@ const orderStorageKey = () => {
   return user?.id != null ? `order-u${user.id}` : null;
 };
 
+export const DEFAULT_SIZE_SURCHARGES = {
+  S: 0,
+  M: 0,
+  L: 0,
+  XL: 0,
+  XXL: 5000,
+  '3XL': 10000,
+  XXXL: 10000,
+  '4XL': 20000,
+  XXXXL: 20000,
+};
+
 const initialService = null;
 const initialConfig = {};
 const initialDesign = {
@@ -232,7 +244,9 @@ export const useOrderStore = create(
         const basePrice = get().getBasePrice();
         const { selectedService } = get();
         const sizePricing = selectedService?.options_config?.size_pricing || {};
-        const surcharge = parseInt(sizePricing[size]) || 0;
+        const surcharge = sizePricing[size] !== undefined
+          ? (parseInt(sizePricing[size]) || 0)
+          : (DEFAULT_SIZE_SURCHARGES[size] || 0);
         return basePrice + surcharge;
       },
 
