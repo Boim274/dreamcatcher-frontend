@@ -39,8 +39,14 @@ const HERO_SLIDES = [
   },
 ];
 
-export default function HeroCarousel({ isEn = false, autoPlayInterval = 3600 }) {
-  const [currentIndex, setCurrentIndex] = useState(0);
+export default function HeroCarousel({
+  isEn = false,
+  autoPlayInterval = 3600,
+  startIndex = 0,
+  badgeTitle,
+  badgeSubtitle,
+}) {
+  const [currentIndex, setCurrentIndex] = useState(startIndex % HERO_SLIDES.length);
   const [isPaused, setIsPaused] = useState(false);
   const touchStartX = useRef(0);
   const touchEndX = useRef(0);
@@ -90,7 +96,7 @@ export default function HeroCarousel({ isEn = false, autoPlayInterval = 3600 }) 
 
   return (
     <div
-      className="relative mx-auto max-w-[420px] aspect-[3/4] rounded-3xl p-3 bg-gradient-to-tr from-white/10 via-white/5 to-primary/20 border border-white/15 shadow-2xl backdrop-blur-xl group select-none"
+      className="relative mx-auto max-w-[350px] sm:max-w-[375px] aspect-[3/4] rounded-3xl border border-white/15 shadow-2xl group select-none"
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
       onTouchStart={handleTouchStart}
@@ -98,7 +104,7 @@ export default function HeroCarousel({ isEn = false, autoPlayInterval = 3600 }) 
       onTouchEnd={handleTouchEnd}
     >
       {/* Container Frame */}
-      <div className="relative w-full h-full rounded-2xl overflow-hidden bg-[#120a17] flex items-center justify-center shadow-inner">
+      <div className="relative w-full h-full rounded-3xl overflow-hidden bg-[#120a17] flex items-center justify-center">
         {/* Track Slider */}
         <div
           className="flex w-full h-full transition-transform duration-700 ease-out"
@@ -107,19 +113,13 @@ export default function HeroCarousel({ isEn = false, autoPlayInterval = 3600 }) 
           {HERO_SLIDES.map((slide, idx) => (
             <div
               key={slide.id}
-              className="w-full h-full shrink-0 relative flex items-center justify-center overflow-hidden bg-black/40"
+              className="w-full h-full shrink-0 relative flex items-center justify-center overflow-hidden"
             >
-              {/* Subtle ambient blurred background so no empty edges */}
-              <div
-                className="absolute inset-0 bg-cover bg-center filter blur-2xl opacity-20 scale-110 pointer-events-none"
-                style={{ backgroundImage: `url(${slide.image})` }}
-              />
-
-              {/* Main Full Image: object-contain with NO zoom and NO crop */}
+              {/* Main Full Image: flush edge-to-edge */}
               <img
                 src={slide.image}
                 alt={slide.alt}
-                className="w-full h-full object-contain relative z-10 pointer-events-none select-none transition-none"
+                className="w-full h-full object-cover relative z-10 pointer-events-none select-none transition-none"
                 loading={idx === 0 ? 'eager' : 'lazy'}
                 draggable={false}
               />
@@ -171,8 +171,8 @@ export default function HeroCarousel({ isEn = false, autoPlayInterval = 3600 }) 
           <ShieldCheck className="w-4 h-4" />
         </div>
         <div>
-          <p className="text-[11px] font-bold text-white leading-tight">{isEn ? 'Print Guarantee' : 'Garansi Sablon'}</p>
-          <p className="text-[9px] text-zinc-400">{isEn ? 'Durable & Non-fading' : 'Tidak Luntur & Kuat'}</p>
+          <p className="text-[11px] font-bold text-white leading-tight">{badgeTitle || (isEn ? 'Print Guarantee' : 'Garansi Sablon')}</p>
+          <p className="text-[9px] text-zinc-400">{badgeSubtitle || (isEn ? 'Durable & Non-fading' : 'Tidak Luntur & Kuat')}</p>
         </div>
       </div>
     </div>

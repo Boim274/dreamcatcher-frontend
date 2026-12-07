@@ -157,12 +157,8 @@ export default function DashboardPage() {
               <div className="flex items-center gap-2 text-xs font-medium text-gray mb-1.5">
                 <Calendar size={13} className="text-primary" />
                 <span>{todayFormatted}</span>
-                <span className="w-1 h-1 rounded-full bg-border" />
-                <span className="text-emerald-400 flex items-center gap-1 font-mono">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" /> Live Server
-                </span>
               </div>
-              <h1 className="font-heading text-2xl sm:text-3xl text-white tracking-[1px]">
+              <h1 className="font-heading text-xl sm:text-2xl text-white tracking-[1px]">
                 {getGreeting()}, Admin Dreamcatcher!
               </h1>
               <p className="text-gray-light text-sm mt-1 max-w-xl">
@@ -308,7 +304,7 @@ export default function DashboardPage() {
 
                 <div className="space-y-3 flex-1">
                   {stats?.recent_orders?.length > 0 ? (
-                    stats.recent_orders.map((order) => {
+                    stats.recent_orders.slice(0, 5).map((order) => {
                       const items = order.items || [];
                       const firstItem = items[0];
                       const itemName = firstItem?.product?.name || firstItem?.product_name || firstItem?.service?.name || 'Item Pesanan';

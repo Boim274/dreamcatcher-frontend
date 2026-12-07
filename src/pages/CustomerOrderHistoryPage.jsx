@@ -12,14 +12,17 @@ import { StatusBadge } from '../components/common/StatusBadge';
 import ScrollReveal from '../components/ui/ScrollReveal';
 import Icon from '../components/ui/Icon';
 import TestimonialForm from '../components/orders/TestimonialForm';
+import OrderReceipt from '../components/common/OrderReceipt';
+import OrderKwitansi from '../components/common/OrderKwitansi';
 import { formatRupiah } from '../utils/formatRupiah';
+import { canViewStruk, canViewKwitansi } from '../utils/orderReceiptHelper';
 import { getImageUrl } from '../utils/getImageUrl';
 import { waLink } from '../constants/whatsapp';
 import ErrorBoundary from '../components/ui/ErrorBoundary';
 import OptimizedImage from '../components/ui/OptimizedImage';
 import {
   History, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Package,
-  Search, Filter, ShoppingBag, PartyPopper, XCircle, MessageCircle, Star, Plus,
+  Search, Filter, ShoppingBag, PartyPopper, XCircle, MessageCircle, Star, Plus, Receipt, FileText,
 } from 'lucide-react';
 
 const HISTORY_STATUSES = ['completed', 'cancelled'];
@@ -34,6 +37,8 @@ function HistoryCard({ order, onRefresh }) {
   const { td, language } = useLanguageStore();
   const [showDetail, setShowDetail] = useState(false);
   const [showTestimonial, setShowTestimonial] = useState(false);
+  const [showReceipt, setShowReceipt] = useState(false);
+  const [showKwitansi, setShowKwitansi] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [lightboxImage, setLightboxImage] = useState(null);
 
@@ -43,6 +48,8 @@ function HistoryCard({ order, onRefresh }) {
   const sizes = [...new Set(items.map((i) => i.size).filter(Boolean))];
   const colors = [...new Set(items.map((i) => i.selected_color).filter(Boolean))];
   const isCompleted = order.status === 'completed';
+  const allowStruk = canViewStruk(order);
+  const allowKwitansi = canViewKwitansi(order);
   const testimonial = order.testimonial || order.user_testimonial;
 
   const heroText = (() => {
@@ -78,13 +85,24 @@ function HistoryCard({ order, onRefresh }) {
     setTimeout(() => setCopiedCode(false), 2000);
   };
 
+  const formatAreaName = (raw) =>
+    String(raw || '').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+
+  const formatDim = (raw) => {
+    const cleaned = String(raw || '').replace(/^custom_/i, '');
+    if (/^\d+x\d+$/i.test(cleaned)) {
+      return cleaned.replace(/x/i, ' × ') + ' cm';
+    }
+    return raw;
+  };
+
   const renderItemDetails = (item) => [
     item.shirt_model && `${language === 'en' ? 'Model: ' : 'Model: '}${item.shirt_model}`,
     item.size && `${language === 'en' ? 'Size: ' : 'Ukuran: '}${item.size}`,
     item.selected_color && `${language === 'en' ? 'Color: ' : 'Warna: '}${td(item.selected_color)}`,
     item.sablon_type && `${language === 'en' ? 'Print: ' : 'Sablon: '}${td(item.sablon_type)}`,
-    item.print_area && `${language === 'en' ? 'Position: ' : 'Posisi: '}${td(item.print_area.replace(/_/g, ' '))}`,
-    item.print_size && `${language === 'en' ? 'Dimensions: ' : 'Dimensi: '}${item.print_size}`,
+    item.print_area && `${language === 'en' ? 'Position: ' : 'Posisi: '}${td(formatAreaName(item.print_area))}`,
+    item.print_size && `${language === 'en' ? 'Dimensions: ' : 'Dimensi: '}${formatDim(item.print_size)}`,
   ].filter(Boolean);
 
   return (
@@ -368,48 +386,100 @@ function HistoryCard({ order, onRefresh }) {
           )}
 
           {/* Action Buttons */}
-          <div className="flex flex-col sm:flex-row gap-3 pt-3 border-t border-white/10">
-            {isCompleted && (
-              <>
-                {!testimonial ? (
+          <div className="pt-4 border-t border-white/10 space-y-2.5">
+            {(allowStruk || allowKwitansi) && (
+              <div className={`grid grid-cols-1 gap-2.5 ${allowStruk && allowKwitansi ? 'sm:grid-cols-2' : ''}`}>
+                {allowStruk && (
                   <button
-                    onClick={() => setShowTestimonial(true)}
-                    className="btn-gradient-primary flex-1 flex items-center justify-center gap-2 py-3 rounded-xl text-xs uppercase tracking-wider font-bold shadow-lg shadow-primary/20"
+                    type="button"
+                    onClick={() => setShowReceipt(true)}
+                    className="flex items-center justify-center gap-2 border border-primary/40 text-primary bg-primary/10 hover:bg-primary/20 font-semibold py-2.5 px-4 rounded-xl transition-all text-xs uppercase tracking-wider whitespace-nowrap cursor-pointer"
                   >
-                    <Star size={15} className="fill-current" /> {language === 'en' ? 'Leave Review' : 'Beri Testimoni'}
+                    <Receipt size={15} className="shrink-0" />
+                    <span>{language === 'en' ? 'View Full Receipt' : 'Lihat Struk Lengkap'}</span>
+                  </button>
+                )}
+
+                {allowKwitansi && (
+                  <button
+                    type="button"
+                    onClick={() => setShowKwitansi(true)}
+                    className="flex items-center justify-center gap-2 border border-emerald-500/40 text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20 font-semibold py-2.5 px-4 rounded-xl transition-all text-xs uppercase tracking-wider whitespace-nowrap cursor-pointer"
+                  >
+                    <FileText size={15} className="shrink-0" />
+                    <span>{language === 'en' ? 'View Kwitansi' : 'Lihat Kwitansi'}</span>
+                  </button>
+                )}
+              </div>
+            )}
+
+            <div className={`grid grid-cols-1 gap-2.5 ${isCompleted ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+              {isCompleted && (
+                !testimonial ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowTestimonial(true)}
+                    className="btn-gradient-primary flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs uppercase tracking-wider font-bold shadow-lg shadow-primary/20 whitespace-nowrap cursor-pointer"
+                  >
+                    <Star size={14} className="fill-current shrink-0" />
+                    <span>{language === 'en' ? 'Leave Review' : 'Beri Testimoni'}</span>
                   </button>
                 ) : (
                   <button
+                    type="button"
                     onClick={() => setShowTestimonial(true)}
-                    className="flex-1 flex items-center justify-center gap-2 border border-emerald-500/40 text-emerald-400 bg-emerald-500/10 font-semibold py-3 rounded-xl hover:bg-emerald-500/20 transition-all text-xs uppercase tracking-wider"
+                    className="flex items-center justify-center gap-2 border border-emerald-500/40 text-emerald-400 bg-emerald-500/10 font-semibold py-2.5 px-4 rounded-xl hover:bg-emerald-500/20 transition-all text-xs uppercase tracking-wider whitespace-nowrap cursor-pointer"
                   >
-                    <Star size={15} className="fill-current text-emerald-400" /> {language === 'en' ? 'View Your Review' : 'Lihat Testimoni Anda'}
+                    <Star size={14} className="fill-current text-emerald-400 shrink-0" />
+                    <span>{language === 'en' ? 'View Your Review' : 'Lihat Testimoni Anda'}</span>
                   </button>
-                )}
-              </>
-            )}
-
-            <Link
-              to="/pesan"
-              className="flex-1 flex items-center justify-center gap-2 border border-white/15 bg-white/5 text-white/90 hover:text-white hover:bg-white/10 font-semibold py-3 rounded-xl transition-all text-xs uppercase tracking-wider"
-            >
-              <ShoppingBag size={15} className="text-primary" /> {language === 'en' ? 'Order Again' : 'Pesan Lagi'}
-            </Link>
-
-            <a
-              href={waLink(
-                language === 'en'
-                  ? `Hello Admin, I would like to consult about my order #${order.order_code}.\n\nOrder Code: #${order.order_code}\nStatus: ${order.status}\n\nPlease provide an update on this order. Thank you!`
-                  : `Halo Admin, saya ingin konsultasi mengenai pesanan #${order.order_code}.\n\nNomor Pesanan: #${order.order_code}\nStatus: ${order.status}\n\nMohon informasi update terkait pesanan ini ya Admin. Terima kasih.`
+                )
               )}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex-1 flex items-center justify-center gap-2 border border-primary/50 text-primary bg-primary/10 hover:bg-primary hover:text-white font-semibold py-3 rounded-xl transition-all text-xs uppercase tracking-wider"
-            >
-              <MessageCircle size={15} /> {language === 'en' ? 'Contact CS' : 'Hubungi CS'}
-            </a>
+
+              <Link
+                to="/layanan"
+                className="flex items-center justify-center gap-2 border border-white/15 bg-white/5 text-white/90 hover:text-white hover:bg-white/10 font-semibold py-2.5 px-4 rounded-xl transition-all text-xs uppercase tracking-wider whitespace-nowrap"
+              >
+                <ShoppingBag size={14} className="text-primary shrink-0" />
+                <span>{language === 'en' ? 'Order Again' : 'Pesan Lagi'}</span>
+              </Link>
+
+              <a
+                href={waLink(
+                  language === 'en'
+                    ? `Hello Admin, I would like to consult about my order #${order.order_code}.\n\nOrder Code: #${order.order_code}\nStatus: ${order.status}\n\nPlease provide an update on this order. Thank you!`
+                    : `Halo Admin, saya ingin konsultasi mengenai pesanan #${order.order_code}.\n\nNomor Pesanan: #${order.order_code}\nStatus: ${order.status}\n\nMohon informasi update terkait pesanan ini ya Admin. Terima kasih.`
+                )}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-center gap-2 border border-primary/50 text-primary bg-primary/10 hover:bg-primary hover:text-white font-semibold py-2.5 px-4 rounded-xl transition-all text-xs uppercase tracking-wider whitespace-nowrap"
+              >
+                <MessageCircle size={14} className="shrink-0" />
+                <span>{language === 'en' ? 'Contact CS' : 'Hubungi CS'}</span>
+              </a>
+            </div>
           </div>
         </div>
+      )}
+
+      {/* Full Receipt Modal */}
+      {showReceipt && (
+        <OrderReceipt
+          mode="modal"
+          order={order}
+          language={language}
+          onClose={() => setShowReceipt(false)}
+        />
+      )}
+
+      {/* Official Kwitansi Modal */}
+      {showKwitansi && (
+        <OrderKwitansi
+          mode="modal"
+          order={order}
+          language={language}
+          onClose={() => setShowKwitansi(false)}
+        />
       )}
 
       {/* Testimonial Modal */}
@@ -581,7 +651,7 @@ export default function CustomerOrderHistoryPage() {
                 <History size={13} />
                 <span>{language === 'en' ? 'Completed & Cancelled History' : 'Riwayat Selesai & Dibatalkan'}</span>
               </div>
-              <h1 className={`font-heading text-3xl sm:text-4xl tracking-wide mb-3 ${isLight ? 'text-slate-900' : 'text-white'}`}>
+              <h1 className={`font-heading text-xl sm:text-2xl lg:text-3xl tracking-wide mb-3 ${isLight ? 'text-slate-900' : 'text-white'}`}>
                 {language === 'en' ? 'ORDER HISTORY' : 'HISTORI PESANAN'}
               </h1>
               <div className="w-16 h-1 bg-gradient-to-r from-primary to-purple-500 rounded-full mx-auto mb-3" />
@@ -620,7 +690,7 @@ export default function CustomerOrderHistoryPage() {
                 <div className="w-20 h-20 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center mx-auto mb-6">
                   <Package className="w-10 h-10 text-primary" />
                 </div>
-                <h3 className="font-heading text-2xl text-white tracking-wide mb-2">
+                <h3 className="font-heading text-lg sm:text-xl text-white tracking-wide mb-2">
                   {language === 'en' ? "You don't have any orders yet." : 'Kamu belum memiliki pesanan.'}
                 </h3>
                 <p className="text-white/60 mb-6 text-xs sm:text-sm">
@@ -629,7 +699,7 @@ export default function CustomerOrderHistoryPage() {
                     : 'Yuk, mulai pesan sekarang!'}
                 </p>
                 <Link
-                  to="/pesan"
+                  to="/layanan"
                   className="btn-gradient-primary inline-flex items-center justify-center gap-2 py-3.5 px-8 rounded-2xl text-xs uppercase tracking-wider font-bold"
                 >
                   <Plus size={16} /> {language === 'en' ? 'Start Order Now' : 'Mulai Pesan Sekarang'}

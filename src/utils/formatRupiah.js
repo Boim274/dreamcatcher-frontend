@@ -39,3 +39,8 @@ export function getSatuanPrice(service) {
   if (minSatuan !== Infinity) return minSatuan;
   return getMinPrice(service);
 }
+
+export function isServiceComingSoon(service) {
+  const sName = (service?.name || '').toLowerCase();
+  return sName.includes('stiker') || sName.includes('sticker') || sName.includes('bordir');
+}

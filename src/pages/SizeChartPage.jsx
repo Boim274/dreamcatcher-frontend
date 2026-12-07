@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import Navbar from '../components/common/Navbar';
+import PageHero from '../components/common/PageHero';
 import Footer from '../components/common/Footer';
 import ScrollToTop from '../components/common/ScrollToTop';
 import ScrollReveal from '../components/ui/ScrollReveal';
@@ -125,30 +126,18 @@ export default function SizeChartPage() {
 
       <Navbar />
 
-      <main className="flex-1 py-10 sm:py-16 relative z-10">
-        <div className="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8">
+      <PageHero
+        isLight={isLight}
+        badge={language === 'en' ? 'Precision Garment & Screen Printing Standards' : 'Standar Presisi Sablon & Konveksi'}
+        titlePrefix={language === 'en' ? 'SIZE' : 'PANDUAN'}
+        titleHighlight={language === 'en' ? 'GUIDE' : 'UKURAN'}
+        subtitle={language === 'en'
+          ? 'Accurate standard garment tolerance (±1-2 cm) for your utmost wearing comfort across all sizes.'
+          : 'Toleransi akurat standar konveksi Indonesia (±1-2 cm) untuk kenyamanan pakaian terbaik saat Anda kenakan.'}
+      />
 
-          {/* Header */}
-          <div className="text-center mb-8 sm:mb-14 relative">
-            <ScrollReveal>
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-primary/30 bg-primary/10 text-primary text-[11px] font-bold tracking-[2px] uppercase mb-4 shadow-inner">
-                <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
-                {language === 'en' ? 'Precision Garment & Screen Printing Standards' : 'Standar Presisi Sablon & Konveksi'}
-              </div>
-              <h1 className="font-heading text-3xl sm:text-5xl lg:text-6xl tracking-wide">
-                <span className={isLight ? 'text-slate-900' : 'text-white'}>
-                  {language === 'en' ? 'SIZE ' : 'PANDUAN '}
-                </span>
-                <span className="text-gradient">{language === 'en' ? 'GUIDE' : 'UKURAN'}</span>
-              </h1>
-              <div className="divider mx-auto my-3 sm:my-4" />
-              <p className={`text-xs sm:text-sm max-w-lg mx-auto leading-relaxed ${isLight ? 'text-slate-600' : 'text-gray-400'}`}>
-                {language === 'en'
-                  ? 'Accurate standard garment tolerance (±1-2 cm) for your utmost wearing comfort'
-                  : 'Toleransi akurat standar konveksi Indonesia (±1-2 cm) untuk kenyamanan pakaian terbaik saat Anda kenakan'}
-              </p>
-            </ScrollReveal>
-          </div>
+      <main id="page-content" className={`flex-1 py-8 sm:py-12 relative z-10 ${isLight ? 'bg-slate-50' : 'bg-[#150d1a]'}`}>
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
 
           {/* Category Tabs */}
           <ScrollReveal direction="up" delay={100}>
@@ -195,22 +184,32 @@ export default function SizeChartPage() {
               }`}>
                 <div>
                   <div className="flex items-center gap-2 mb-1 flex-wrap">
-                    <span className="w-2.5 h-2.5 rounded-full bg-primary" />
                     <h2 className={`text-base sm:text-xl font-bold ${isLight ? 'text-slate-900' : 'text-white'}`}>
                       {language === 'en' ? 'Size Chart: ' : 'Tabel Ukuran: '}{currentCategoryData.name}
                     </h2>
                     <span className="text-[10px] sm:text-xs font-bold px-2 py-0.5 rounded-md bg-primary/10 text-primary border border-primary/20">
                       {currentCategoryData.badge}
                     </span>
+                    {activeCategory === 'kids' && (
+                      <span className="text-[10px] sm:text-xs font-bold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-400/30 uppercase tracking-wider">
+                        Coming Soon
+                      </span>
+                    )}
                   </div>
                   <p className={`text-xs ${isLight ? 'text-slate-500' : 'text-gray-400'}`}>
                     {currentCategoryData.desc} • {language === 'en' ? 'All measurements in centimeters (cm)' : 'Semua ukuran dalam centimeter (cm)'}
                   </p>
+                  {activeCategory === 'kids' && (
+                    <p className="text-[11px] font-medium text-amber-400 mt-1">
+                      {language === 'en'
+                        ? 'Note: Kids T-shirt sizing is currently Coming Soon and not yet available for ordering.'
+                        : 'Catatan: Pemesanan kaos ukuran anak-anak saat ini berstatus Coming Soon (belum bisa dipesan).'}
+                    </p>
+                  )}
                 </div>
-                <span className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs self-start sm:self-auto font-medium ${
+                <span className={`inline-flex items-center px-3 py-1.5 rounded-full border text-xs self-start sm:self-auto font-medium ${
                   isLight ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'
                 }`}>
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                   {language === 'en' ? 'Sewing Tolerance ±1-2 cm' : 'Toleransi Jahit ±1-2 cm'}
                 </span>
               </div>
@@ -354,7 +353,7 @@ export default function SizeChartPage() {
                   <span>{language === 'en' ? 'Tip: Measure a t-shirt you already own that fits well for the best comparison.' : 'Tips: Ukur kaos ternyaman yang Anda miliki saat ini untuk perbandingan ukuran paling tepat.'}</span>
                 </span>
                 <Link
-                  to="/pesan"
+                  to="/layanan/kaos"
                   className="inline-flex items-center gap-1.5 text-primary hover:text-primary-focus font-bold text-xs uppercase tracking-wider shrink-0 transition-colors"
                 >
                   {language === 'en' ? 'Start Order Now' : 'Mulai Pesan Sekarang'} <ChevronRight size={14} />
@@ -374,7 +373,7 @@ export default function SizeChartPage() {
                     <Sparkles size={13} />
                     {language === 'en' ? 'Size Recommendation Calculator' : 'Kalkulator Rekomendasi Ukuran'}
                   </div>
-                  <h3 className="font-heading text-2xl sm:text-3xl text-white tracking-wide">
+                  <h3 className="font-heading text-xl sm:text-2xl text-white tracking-wide">
                     {language === 'en' ? 'UNSURE ABOUT ' : 'BINGUNG MEMILIH '}<span className="text-gradient">{language === 'en' ? 'SIZING?' : 'UKURAN?'}</span>
                   </h3>
                   <p className="text-gray-400 text-xs sm:text-sm mt-1">
@@ -432,7 +431,7 @@ export default function SizeChartPage() {
                 {calculatedSize && (
                   <div className="p-4 sm:p-5 rounded-2xl bg-primary/20 border border-primary/40 text-center animate-fade-in flex flex-col sm:flex-row items-center justify-between gap-4">
                     <div className="flex items-center gap-3">
-                      <div className="w-12 h-12 rounded-2xl bg-primary text-white flex items-center justify-center font-heading text-2xl font-bold shadow-lg shadow-primary/30">
+                      <div className="w-12 h-12 rounded-2xl bg-primary text-white flex items-center justify-center font-heading text-lg sm:text-xl font-bold shadow-lg shadow-primary/30">
                         {calculatedSize}
                       </div>
                       <div className="text-left">
@@ -445,7 +444,7 @@ export default function SizeChartPage() {
                       </div>
                     </div>
                     <Link
-                      to="/pesan"
+                      to="/layanan/kaos"
                       className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white text-[#120c16] font-bold text-xs hover:bg-gray-100 transition-colors shrink-0 shadow"
                     >
                       {language === 'en' ? 'Order Now' : 'Pesan Sekarang'} <ArrowRight size={14} />
@@ -459,7 +458,7 @@ export default function SizeChartPage() {
           {/* Measurement Guide */}
           <div className="mb-12">
             <ScrollReveal direction="up" delay={200}>
-              <h2 className="font-heading text-2xl sm:text-3xl text-white tracking-wide mb-6 text-center">
+              <h2 className="font-heading text-xl sm:text-2xl text-white tracking-wide mb-6 text-center">
                 {language === 'en' ? 'HOW TO ' : 'CARA '}<span className="text-gradient">{language === 'en' ? 'MEASURE' : 'MENGUKUR'}</span>
               </h2>
             </ScrollReveal>
@@ -482,8 +481,7 @@ export default function SizeChartPage() {
           <ScrollReveal direction="up" delay={250}>
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <div className="lg:col-span-2 rounded-3xl border border-white/10 bg-white/[0.02] p-6 sm:p-8 backdrop-blur-xl">
-                <h3 className="font-heading text-xl sm:text-2xl text-white tracking-wide mb-5 flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-primary" />
+                <h3 className="font-heading text-lg sm:text-xl text-white tracking-wide mb-5">
                   {language === 'en' ? 'Tips for Choosing the Best Fit' : 'Tips Memilih Ukuran Terbaik'}
                 </h3>
                 <ul className="space-y-3.5 text-gray-300 text-xs sm:text-sm">

@@ -94,7 +94,7 @@ export default function Navbar() {
               <img src="/logo.png" alt="Dreamcatcher" className="h-8 sm:h-9 w-auto transition-transform duration-300 group-hover:scale-105" />
               <div className="absolute inset-0 bg-primary/20 rounded-full blur-md opacity-0 group-hover:opacity-100 transition-opacity"></div>
             </div>
-            <span className={`font-heading text-xl sm:text-[26px] tracking-[1.5px] sm:tracking-[2px] leading-none ${isLight ? 'text-slate-900' : 'text-white'}`}>
+            <span className={`font-heading text-lg sm:text-[22px] tracking-[1.5px] leading-none ${isLight ? 'text-slate-900' : 'text-white'}`}>
               Dream<span className="text-primary">catcher</span>
             </span>
           </Link>
@@ -109,7 +109,7 @@ export default function Navbar() {
                     <Link
                       to={link.to}
                       onClick={handleNavClick}
-                      className={`relative py-1 text-[13px] font-medium tracking-[1px] uppercase no-underline transition-all duration-200 ${
+                      className={`relative py-1 text-[13px] font-medium tracking-[0.2px] no-underline transition-all duration-200 ${
                         isActive
                           ? 'text-primary font-bold'
                           : isLight
@@ -290,7 +290,7 @@ export default function Navbar() {
               <div className="flex items-center gap-2.5">
                 <button
                   onClick={openLogin}
-                  className={`px-4 py-2 rounded-xl text-xs font-semibold tracking-wider uppercase border transition-all duration-200 cursor-pointer ${
+                  className={`px-4 py-2 rounded-xl text-xs font-semibold tracking-wide border transition-all duration-200 cursor-pointer ${
                     isLight
                       ? 'bg-slate-100 hover:bg-slate-200 border-slate-200 text-slate-700 hover:text-slate-900'
                       : 'bg-white/5 hover:bg-white/10 border-white/15 text-zinc-200 hover:text-white'
@@ -300,7 +300,7 @@ export default function Navbar() {
                 </button>
                 <button
                   onClick={openRegister}
-                  className="px-4 py-2 rounded-xl text-xs font-bold tracking-wider uppercase text-white bg-gradient-to-r from-primary to-[#ff60a8] hover:brightness-110 active:scale-95 shadow-md shadow-primary/30 transition-all duration-200 cursor-pointer border-none"
+                  className="px-4 py-2 rounded-xl text-xs font-bold tracking-wide text-white bg-gradient-to-r from-primary to-[#ff60a8] hover:brightness-110 active:scale-95 shadow-md shadow-primary/30 transition-all duration-200 cursor-pointer border-none"
                 >
                   {t('nav.register')}
                 </button>
@@ -345,7 +345,7 @@ export default function Navbar() {
             ) : (
               <button
                 onClick={openLogin}
-                className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold uppercase border cursor-pointer ${
+                className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${
                   isLight ? 'bg-slate-100 border-slate-200 text-slate-800' : 'bg-white/10 border-white/15 text-zinc-200'
                 }`}
               >

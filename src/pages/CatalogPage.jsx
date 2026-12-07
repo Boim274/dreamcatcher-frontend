@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useOrderStore } from '../store/orderStore';
 import api from '../services/api';
 import Navbar from '../components/common/Navbar';
+import PageHero from '../components/common/PageHero';
 import Footer from '../components/common/Footer';
 import ScrollToTop from '../components/common/ScrollToTop';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
@@ -11,7 +12,7 @@ import ServiceIcon from '../components/ui/ServiceIcons';
 import ScrollReveal from '../components/ui/ScrollReveal';
 import { useLanguageStore } from '../store/languageStore';
 import { useThemeStore } from '../store/themeStore';
-import { formatRupiah, getMinPrice } from '../utils/formatRupiah';
+import { formatRupiah, getMinPrice, isServiceComingSoon } from '../utils/formatRupiah';
 import { getWhatsAppUrl } from '../constants/whatsapp';
 import { getServiceImage } from './LandingPage';
 
@@ -23,6 +24,7 @@ export default function CatalogPage() {
   const setStep = useOrderStore((s) => s.setStep);
 
   const handleSelectService = (service) => {
+    if (isServiceComingSoon(service)) return;
     selectService(service);
     const sName = (service.name || '').toLowerCase();
     const isKaos = sName.includes('kaos');
@@ -84,28 +86,21 @@ export default function CatalogPage() {
 
       <Navbar />
 
-      <main className="flex-1 py-8 sm:py-16 relative z-10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          
-          {/* Header */}
-          <div className="text-center mb-8 sm:mb-14 relative">
-            <ScrollReveal>
-              <div className="inline-flex items-center gap-2 px-3.5 py-1 sm:px-4 sm:py-1.5 rounded-full border border-primary/30 bg-primary/10 text-primary text-[11px] sm:text-xs font-bold tracking-wider uppercase mb-3 sm:mb-4 shadow-lg shadow-primary/10">
-                <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
-                {t('catalog.badge', 'Katalog Layanan & Konveksi Resmi')}
-              </div>
-              <h1 className="font-heading text-3xl sm:text-5xl lg:text-6xl text-white tracking-wide">
-                {t('catalog.title', 'LAYANAN')} <span className="text-gradient">{t('catalog.titleHighlight', 'KAMI')}</span>
-              </h1>
-              <div className="w-16 h-1 bg-gradient-to-r from-primary to-purple-500 rounded-full mx-auto my-2.5 sm:my-3" />
-              <p className="text-white/60 text-xs sm:text-sm mt-2 sm:mt-3 max-w-xl mx-auto leading-relaxed px-2">
-                {t('catalog.subtitle', 'Pilihan lengkap untuk kebutuhan sablon, bordir komputer, DTF High Definition, dan konveksi garment premium dengan garansi presisi 100%')}
-              </p>
-            </ScrollReveal>
+      <PageHero
+        isLight={isLight}
+        badge={t('catalog.badge', 'Katalog Layanan & Konveksi Resmi')}
+        titlePrefix={isEn ? 'PRODUCTION &' : 'LAYANAN'}
+        titleHighlight={isEn ? 'CUSTOM APPAREL' : 'KONVEKSI & SABLON'}
+        subtitle={t('catalog.subtitle', 'Pilihan lengkap untuk kebutuhan sablon, bordir komputer, DTF High Definition, dan konveksi garment premium dengan garansi presisi 100%')}
+      />
 
-            {/* Mobile-Friendly Search & Navigation Filter Bar */}
+      <main id="page-content" className={`flex-1 py-8 sm:py-12 relative z-10 ${isLight ? 'bg-slate-50' : 'bg-[#150d1a]'}`}>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+
+          {/* Search & Navigation Filter Bar */}
+          <div className="mb-8 sm:mb-10 relative">
             <ScrollReveal direction="up" delay={100}>
-              <div className="max-w-2xl mx-auto mt-6 sm:mt-8 space-y-3">
+              <div className="max-w-3xl mx-auto space-y-3">
                 {/* Search Box */}
                 <div className="relative">
                   <Icon name="search" size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-primary pointer-events-none shrink-0" />
@@ -128,8 +123,8 @@ export default function CatalogPage() {
                   )}
                 </div>
 
-                {/* Horizontal Scrollable Category / Filter Pills */}
-                <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar py-1 w-full px-0.5 scroll-smooth">
+                {/* Category / Filter Pills (wrapped on tablet/desktop, clean hidden-scrollbar swipe on mobile) */}
+                <div className="flex items-center sm:flex-wrap sm:justify-center gap-2 overflow-x-auto sm:overflow-visible no-scrollbar py-1 px-0.5 scroll-smooth">
                   {[
                     { id: 'all', label: isEn ? 'All Services' : 'Semua Layanan', icon: 'layers' },
                     { id: 'kaos', label: 'Sablon Kaos', icon: 'shirt' },
@@ -144,12 +139,12 @@ export default function CatalogPage() {
                         key={tab.id}
                         type="button"
                         onClick={() => setActiveCategory(tab.id)}
-                        className={`whitespace-nowrap px-3.5 py-2 rounded-xl sm:rounded-2xl text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 shrink-0 border ${
+                        className={`whitespace-nowrap px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 shrink-0 border ${
                           isActive
-                            ? 'border-primary bg-gradient-to-r from-primary to-[#ff60a8] text-white shadow-lg shadow-primary/25 scale-[1.02]'
+                            ? 'border-primary bg-gradient-to-r from-primary to-[#ff60a8] text-white shadow-md shadow-primary/25'
                             : isLight
-                            ? 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 hover:border-slate-300'
-                            : 'border-white/10 bg-white/[0.04] text-white/70 hover:text-white hover:bg-white/[0.08] hover:border-white/20'
+                            ? 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 hover:border-slate-300'
+                            : 'border-white/10 bg-white/[0.04] text-white/75 hover:text-white hover:bg-white/[0.08] hover:border-white/25'
                         }`}
                       >
                         {tab.icon && <Icon name={tab.icon} size={13} className={isActive ? 'text-white' : 'text-primary'} />}
@@ -161,9 +156,11 @@ export default function CatalogPage() {
 
                 {/* Filter status / active count */}
                 {(searchQuery || activeCategory !== 'all') && (
-                  <div className="flex items-center justify-between text-[11px] text-white/60 px-1 pt-0.5">
+                  <div className={`flex items-center justify-between text-[11px] px-1 pt-2 border-t ${
+                    isLight ? 'border-slate-200 text-slate-500' : 'border-white/10 text-white/60'
+                  }`}>
                     <span>
-                      Menampilkan <strong className="text-white font-bold">{filteredServices.length}</strong> layanan
+                      Menampilkan <strong className={isLight ? 'text-slate-900 font-bold' : 'text-white font-bold'}>{filteredServices.length}</strong> layanan
                     </span>
                     <button
                       type="button"
@@ -171,7 +168,7 @@ export default function CatalogPage() {
                         setActiveCategory('all');
                         setSearchQuery('');
                       }}
-                      className="text-primary hover:underline cursor-pointer shrink-0 font-medium ml-2"
+                      className="text-primary hover:underline cursor-pointer shrink-0 font-semibold ml-2"
                     >
                       Reset Filter
                     </button>
@@ -191,15 +188,19 @@ export default function CatalogPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
               {filteredServices.map((service, index) => {
                 const sName = (service.name || '').toLowerCase();
+                const comingSoon = isServiceComingSoon(service);
                 const rawUnit = sName.includes('banner') ? 'm²' : sName.includes('stiker') ? 'lbr' : 'pcs';
                 const unit = isEn ? (rawUnit === 'm²' ? 'sqm' : rawUnit === 'lbr' ? 'sheet' : 'pcs') : rawUnit;
 
                 return (
                   <ScrollReveal key={service.id} direction="up" delay={index * 80}>
                     <div 
-                      onClick={() => handleSelectService(service)}
-                      className={`glass-card-hover rounded-2xl sm:rounded-3xl overflow-hidden relative group border flex flex-col justify-between h-full cursor-pointer transition-all duration-300 active:scale-[0.99] ${
-                        isLight ? 'bg-white border-slate-200/80 shadow-md hover:shadow-xl' : 'border-white/10 bg-white/[0.02]'
+                      onClick={() => !comingSoon && handleSelectService(service)}
+                      aria-disabled={comingSoon}
+                      className={`rounded-2xl sm:rounded-3xl overflow-hidden relative group border flex flex-col justify-between h-full transition-all duration-300 ${
+                        comingSoon
+                          ? `${isLight ? 'bg-white border-slate-200/80' : 'border-white/10 bg-white/[0.02]'} opacity-80 cursor-not-allowed select-none`
+                          : `glass-card-hover cursor-pointer active:scale-[0.99] ${isLight ? 'bg-white border-slate-200/80 shadow-md hover:shadow-xl' : 'border-white/10 bg-white/[0.02]'}`
                       }`}
                     >
                       {/* Image Banner - Compact & Proportionate */}
@@ -207,35 +208,54 @@ export default function CatalogPage() {
                         <img
                           src={getServiceImage(service)}
                           alt={service.name}
-                          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                          className={`w-full h-full object-cover transition-transform duration-500 ${
+                            comingSoon ? 'grayscale-[45%] brightness-75' : 'group-hover:scale-105'
+                          }`}
                           loading="lazy"
                         />
                         <div className="absolute inset-0 bg-gradient-to-t from-[#150d1a] via-[#150d1a]/25 to-transparent pointer-events-none" />
 
                         {/* Floating Service Icon */}
-                        <div className="absolute top-3 left-3 sm:top-4 sm:left-4 w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-black/60 border border-white/20 backdrop-blur-md flex items-center justify-center text-primary group-hover:bg-primary group-hover:text-white transition-all duration-300 shadow-md">
+                        <div className={`absolute top-3 left-3 sm:top-4 sm:left-4 w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-black/60 border border-white/20 backdrop-blur-md flex items-center justify-center transition-all duration-300 shadow-md ${
+                          comingSoon ? 'text-zinc-400' : 'text-primary group-hover:bg-primary group-hover:text-white'
+                        }`}>
                           <ServiceIcon name={service.name} size={18} className="sm:scale-125" />
                         </div>
 
                         {/* Floating Pricing Badge on Image */}
-                        <div className="absolute bottom-2.5 left-3 sm:bottom-3 sm:left-4">
+                        <div className="absolute bottom-2.5 left-3 sm:bottom-3 sm:left-4 flex items-center gap-1.5">
                           <span className="text-[10px] uppercase font-bold tracking-wider px-2.5 py-1 rounded-lg bg-black/75 border border-white/15 backdrop-blur-md text-white/90 shadow">
                             {service.pricing_type === 'tiered' ? (isEn ? 'Wholesale Price' : 'Harga Bertingkat') : (isEn ? 'Fixed Price' : 'Harga Tetap')}
                           </span>
+                          {comingSoon && (
+                            <span className="text-[10px] uppercase font-bold tracking-wider px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/40 backdrop-blur-md text-amber-300 shadow">
+                              Coming Soon
+                            </span>
+                          )}
                         </div>
 
-                        {/* Index Number */}
-                        <div className="absolute top-3 right-3 sm:top-4 sm:right-4 px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-lg sm:rounded-xl bg-black/60 border border-white/15 backdrop-blur-md">
-                          <span className="font-mono text-xs sm:text-sm font-bold text-white/70 group-hover:text-primary transition-colors">
-                            {String(index + 1).padStart(2, '0')}
-                          </span>
-                        </div>
+                        {/* Index Number or Coming Soon */}
+                        {comingSoon ? (
+                          <div className="absolute top-3 right-3 sm:top-4 sm:right-4 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/40 backdrop-blur-md">
+                            <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-amber-300">
+                              Coming Soon
+                            </span>
+                          </div>
+                        ) : (
+                          <div className="absolute top-3 right-3 sm:top-4 sm:right-4 px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-lg sm:rounded-xl bg-black/60 border border-white/15 backdrop-blur-md">
+                            <span className="font-mono text-xs sm:text-sm font-bold text-white/70 group-hover:text-primary transition-colors">
+                              {String(index + 1).padStart(2, '0')}
+                            </span>
+                          </div>
+                        )}
                       </div>
 
                       {/* Card Content - Mobile Friendly Spacing */}
                       <div className="p-4 sm:p-6 relative z-10 flex flex-col justify-between flex-1">
                         <div>
-                          <h2 className="font-heading text-xl sm:text-2xl text-white tracking-wide group-hover:text-primary transition-colors mb-1.5 line-clamp-1">
+                          <h2 className={`font-heading text-lg sm:text-xl tracking-wide transition-colors mb-1.5 line-clamp-1 ${
+                            comingSoon ? 'text-white/80' : 'text-white group-hover:text-primary'
+                          }`}>
                             {td(service.name)}
                           </h2>
 
@@ -250,7 +270,7 @@ export default function CatalogPage() {
                           <div className="grid grid-cols-2 gap-2 sm:gap-3 mb-3.5 sm:mb-4 p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl bg-black/40 border border-white/5">
                             <div className="min-w-0">
                               <p className="text-white/40 text-[10px] tracking-wider uppercase font-semibold truncate">{t('catalog.priceStarts', 'Harga Mulai')}</p>
-                              <p className="font-bold text-base sm:text-lg lg:text-xl text-gradient-primary mt-0.5 truncate">
+                              <p className={`font-bold text-base sm:text-lg lg:text-xl mt-0.5 truncate ${comingSoon ? 'text-zinc-400' : 'text-gradient-primary'}`}>
                                 {service.pricing_type === 'tiered'
                                   ? formatRupiah(getMinPrice(service))
                                   : formatRupiah(service.price_per_unit || service.base_price)}
@@ -264,21 +284,30 @@ export default function CatalogPage() {
 
                           {/* Footer CTA */}
                           <div className="pt-3 sm:pt-4 border-t border-white/10 flex items-center justify-between gap-2">
-                            <span className="text-[11px] sm:text-xs text-white/50 flex items-center gap-1.5 shrink-0">
-                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0 animate-pulse" />
-                              <span>{isEn ? 'Reprint Guarantee' : 'Garansi Cetak Ulang'}</span>
+                            <span className="text-[11px] sm:text-xs text-white/50 shrink-0">
+                              {comingSoon ? (isEn ? 'Available Soon' : 'Segera Hadir') : (isEn ? 'Reprint Guarantee' : 'Garansi Cetak Ulang')}
                             </span>
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleSelectService(service);
-                              }}
-                              className="btn-gradient-primary inline-flex items-center gap-1.5 py-2 px-3.5 sm:px-5 rounded-xl sm:rounded-2xl text-[11px] sm:text-xs uppercase tracking-wider font-bold shadow-lg shadow-primary/25 cursor-pointer shrink-0 active:scale-95 transition-transform"
-                            >
-                              <span>{t('catalog.orderNow', 'Pesan Sekarang')}</span>
-                              <Icon name="arrow-right" size={14} />
-                            </button>
+                            {comingSoon ? (
+                              <button
+                                type="button"
+                                disabled
+                                className="inline-flex items-center gap-1.5 py-2 px-3.5 sm:px-5 rounded-xl sm:rounded-2xl text-[11px] sm:text-xs uppercase tracking-wider font-bold bg-amber-500/15 border border-amber-400/30 text-amber-300 cursor-not-allowed shrink-0 select-none"
+                              >
+                                <span>Coming Soon</span>
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleSelectService(service);
+                                }}
+                                className="btn-gradient-primary inline-flex items-center gap-1.5 py-2 px-3.5 sm:px-5 rounded-xl sm:rounded-2xl text-[11px] sm:text-xs uppercase tracking-wider font-bold shadow-lg shadow-primary/25 cursor-pointer shrink-0 active:scale-95 transition-transform"
+                              >
+                                <span>{t('catalog.orderNow', 'Pesan Sekarang')}</span>
+                                <Icon name="arrow-right" size={14} />
+                              </button>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -293,7 +322,7 @@ export default function CatalogPage() {
           <ScrollReveal direction="blur">
             <div className="mt-12 sm:mt-16 rounded-2xl sm:rounded-3xl border border-white/10 bg-gradient-to-r from-white/[0.04] via-primary/[0.06] to-white/[0.04] p-6 sm:p-10 text-center backdrop-blur-xl relative overflow-hidden">
               <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-64 h-64 bg-primary/20 rounded-full blur-3xl pointer-events-none" />
-              <h3 className="font-heading text-xl sm:text-2xl lg:text-3xl text-white tracking-wide mb-2 sm:mb-3 relative z-10">
+              <h3 className="font-heading text-lg sm:text-xl lg:text-2xl text-white tracking-wide mb-2 sm:mb-3 relative z-10">
                 {t('catalog.consultTitle', 'KONSULTASI DESAIN & KEBUTUHAN SABLON')}
               </h3>
               <p className="text-white/60 text-xs sm:text-sm mb-5 sm:mb-6 max-w-lg mx-auto relative z-10 leading-relaxed px-2">

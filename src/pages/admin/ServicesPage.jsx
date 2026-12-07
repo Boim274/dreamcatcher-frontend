@@ -217,7 +217,7 @@ export default function ServicesPage() {
           colors: opts.colors?.length ? opts.colors : PRESET_SWATCHES.map((s) => s.name),
           sablon_types: opts.sablon_types?.length ? opts.sablon_types : ['Plastisol', 'DTF'],
           sizes: opts.sizes?.length ? opts.sizes : ['S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL'],
-          size_pricing: opts.size_pricing || { S: 0, M: 0, L: 0, XL: 0, XXL: 5000, '3XL': 10000, '4XL': 20000 },
+          size_pricing: opts.size_pricing || { S: 0, M: 0, L: 0, XL: 0, XXL: 5000, '3XL': 10000, '4XL': 17000 },
           max_print_areas: opts.max_print_areas || 2,
           area_surcharge: opts.area_surcharge || 15000,
           print_positions: opts.print_positions?.length ? opts.print_positions : DEFAULT_PRINT_POSITIONS,
@@ -388,7 +388,7 @@ export default function ServicesPage() {
         {/* Header Title */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
-            <h1 className="font-heading text-2xl sm:text-3xl text-white tracking-[0.5px]">
+            <h1 className="font-heading text-xl sm:text-2xl text-white tracking-[0.5px]">
               KELOLA LAYANAN PRODUKSI
             </h1>
             <p className="text-gray text-xs sm:text-sm mt-1">
@@ -575,7 +575,7 @@ export default function ServicesPage() {
                           if (!types.includes(name)) types.push(name);
                           const prc = { ...activeServiceForm.pricing_config };
                           if (!prc[name.toLowerCase()]) {
-                            prc[name.toLowerCase()] = { satuan: 75000, lusin_1: 65000, lusin_2_6: 60000 };
+                            prc[name.toLowerCase()] = { satuan: 60000, lusin_1: 60000, lusin_2_6: 60000 };
                           }
                           setActiveServiceForm({
                             ...activeServiceForm,
@@ -640,7 +640,7 @@ export default function ServicesPage() {
                                     });
                                   }}
                                   className="bg-transparent w-full text-xs font-mono text-white px-2.5 py-1.5 outline-none"
-                                  placeholder="75000"
+                                  placeholder="60000"
                                 />
                               </div>
                             </div>
@@ -665,7 +665,7 @@ export default function ServicesPage() {
                                     });
                                   }}
                                   className="bg-transparent w-full text-xs font-mono text-white px-2.5 py-1.5 outline-none"
-                                  placeholder="65000"
+                                  placeholder="60000"
                                 />
                               </div>
                             </div>

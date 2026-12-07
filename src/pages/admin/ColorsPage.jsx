@@ -541,7 +541,7 @@ export default function ColorsPage() {
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-[#140b19] border border-white/10 p-6 rounded-3xl shadow-xl backdrop-blur-md relative overflow-hidden">
           <div className="pointer-events-none absolute -top-12 -right-12 w-48 h-48 bg-primary/10 blur-3xl rounded-full" />
           <div>
-            <h1 className="font-heading text-2xl sm:text-3xl font-bold text-white tracking-[1px] flex items-center gap-3">
+            <h1 className="font-heading text-xl sm:text-2xl font-bold text-white tracking-[1px] flex items-center gap-3">
               <Palette className="text-primary" size={28} />
               Master Warna Kaos
             </h1>

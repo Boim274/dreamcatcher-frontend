@@ -160,7 +160,7 @@ export default function AuthModal() {
         <div className="relative z-10">
             {/* Header Brand & Badging */}
             <div className="mb-4 pr-7 sm:pr-0">
-              <h2 className={`font-heading text-2xl sm:text-3xl md:text-[38px] tracking-wide leading-tight ${isLight ? 'text-slate-900' : 'text-white'}`}>
+              <h2 className={`font-heading text-xl sm:text-2xl tracking-wide leading-tight ${isLight ? 'text-slate-900' : 'text-white'}`}>
                 {activeTab === 'login'
                   ? (isEn ? 'LOGIN TO ACCOUNT' : 'MASUK KE AKUN')
                   : (isEn ? 'CREATE NEW ACCOUNT' : 'DAFTAR AKUN BARU')}

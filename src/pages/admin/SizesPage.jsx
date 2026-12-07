@@ -272,7 +272,7 @@ export default function SizesPage() {
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
             <div className="flex items-center gap-2.5">
-              <h1 className="font-heading text-2xl sm:text-3xl text-white tracking-[1px]">Ukuran Apparel & Dimensi Cetak</h1>
+              <h1 className="font-heading text-xl sm:text-2xl text-white tracking-[1px]">Ukuran Apparel & Dimensi Cetak</h1>
               <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-primary/10 text-primary border border-primary/20">
                 {sizes.length} Total
               </span>

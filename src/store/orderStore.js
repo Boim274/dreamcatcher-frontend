@@ -16,8 +16,8 @@ export const DEFAULT_SIZE_SURCHARGES = {
   XXL: 5000,
   '3XL': 10000,
   XXXL: 10000,
-  '4XL': 20000,
-  XXXXL: 20000,
+  '4XL': 17000,
+  XXXXL: 17000,
 };
 
 const initialService = null;
@@ -64,7 +64,7 @@ const normalizeService = (service) => {
 export const useOrderStore = create(
   persist(
     (set, get) => ({
-      currentStep: 1,
+      currentStep: 2,
       services: [],
       selectedService: initialService,
       config: initialConfig,
@@ -77,9 +77,9 @@ export const useOrderStore = create(
       paymentMethod: 'transfer_bank',
       orderResult: null,
 
-      setStep: (step) => set({ currentStep: step }),
+      setStep: (step) => set({ currentStep: Math.max(2, Math.min(step, 6)) }),
       nextStep: () => set((state) => ({ currentStep: Math.min(state.currentStep + 1, 6) })),
-      prevStep: () => set((state) => ({ currentStep: Math.max(state.currentStep - 1, 1) })),
+      prevStep: () => set((state) => ({ currentStep: Math.max(state.currentStep - 1, 2) })),
 
       setServices: (services) => set({ services: (services || []).map(normalizeService) }),
 
@@ -92,6 +92,7 @@ export const useOrderStore = create(
         set((state) => {
           const existingShirtModel = state.config?.shirtModel;
           return {
+            currentStep: 2,
             selectedService: service,
             config: {
               ...(isKaos
@@ -105,6 +106,10 @@ export const useOrderStore = create(
             },
             sizeQuantities,
             quantity: 0,
+            design: { ...initialDesign },
+            printAreas: [{ ...initialPrintArea }],
+            mockupImage: null,
+            orderResult: null,
           };
         });
       },
@@ -186,7 +191,7 @@ export const useOrderStore = create(
       setOrderResult: (result) => set({ orderResult: result }),
 
       resetForm: () => set({
-        currentStep: 1,
+        currentStep: 2,
         selectedService: initialService,
         config: initialConfig,
         sizeQuantities: {},
@@ -200,7 +205,7 @@ export const useOrderStore = create(
       }),
 
       resetAll: () => set({
-        currentStep: 1,
+        currentStep: 2,
         selectedService: initialService,
         config: initialConfig,
         sizeQuantities: {},
@@ -217,25 +222,42 @@ export const useOrderStore = create(
         const { selectedService, config, quantity } = get();
         if (!selectedService) return 0;
 
+        const isPlastisol = /plastisol/i.test(config.sablonType || '');
+        const isDtf = /dtf|dtg/i.test(config.sablonType || '');
+        const defaultShirtBase = parseFloat(selectedService.base_price) || 60000;
+        const effectiveQty = quantity === 0 && config.purchaseMethod === 'Lusinan' ? 12 : quantity;
+
         let base = 0;
         if (selectedService.pricing_type === 'flat') {
-          base = parseFloat(selectedService.base_price) || 0;
+          base = defaultShirtBase;
         } else {
           const pricingConfig = selectedService.pricing_config || {};
           const sablonType = config.sablonType || '';
           const typeConfig = pricingConfig[sablonType.toLowerCase()] || {};
 
-          if (quantity >= 24) {
-            base = parseFloat(typeConfig.lusin_2_6 || typeConfig.lusin_1 || selectedService.base_price) || 0;
-          } else if (quantity >= 12) {
-            base = parseFloat(typeConfig.lusin_1 || selectedService.base_price) || 0;
+          if (effectiveQty >= 24) {
+            base = parseFloat(
+              typeConfig.lusin_2_6 ?? (isDtf ? defaultShirtBase + 20000 : isPlastisol ? 60000 : typeConfig.lusin_1 ?? defaultShirtBase)
+            ) || defaultShirtBase;
+          } else if (effectiveQty >= 12) {
+            base = parseFloat(
+              typeConfig.lusin_1 ?? (isDtf ? defaultShirtBase + 20000 : isPlastisol ? 65000 : defaultShirtBase)
+            ) || defaultShirtBase;
           } else {
-            base = parseFloat(typeConfig.satuan || selectedService.base_price) || 0;
+            base = parseFloat(
+              typeConfig.satuan ?? (isDtf ? defaultShirtBase + 20000 : isPlastisol ? defaultShirtBase + 15000 : defaultShirtBase)
+            ) || defaultShirtBase;
           }
         }
 
         const isLongSleeve = config.shirtModelId === 'long_sleeve' || (config.shirtModel || '').toLowerCase().includes('panjang');
-        const modelSurcharge = isLongSleeve ? (config.shirtModelSurcharge !== undefined ? config.shirtModelSurcharge : 7000) : 0;
+        const shirtModels = selectedService?.options_config?.shirt_models;
+        const matchedModel = Array.isArray(shirtModels)
+          ? shirtModels.find((m) => m.id === (isLongSleeve ? 'long_sleeve' : 'short_sleeve'))
+          : null;
+        const modelSurcharge = isLongSleeve
+          ? (matchedModel?.surcharge !== undefined ? Number(matchedModel.surcharge) : 7000)
+          : (matchedModel?.surcharge !== undefined ? Number(matchedModel.surcharge) : 0);
 
         return base + modelSurcharge;
       },

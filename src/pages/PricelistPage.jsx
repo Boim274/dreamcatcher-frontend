@@ -2,13 +2,14 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../services/api';
 import Navbar from '../components/common/Navbar';
+import PageHero from '../components/common/PageHero';
 import Footer from '../components/common/Footer';
 import ScrollToTop from '../components/common/ScrollToTop';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import ScrollReveal from '../components/ui/ScrollReveal';
 import ServiceIcon from '../components/ui/ServiceIcons';
 import Icon from '../components/ui/Icon';
-import { formatRupiah, getMinPrice, getSatuanPrice } from '../utils/formatRupiah';
+import { formatRupiah, getMinPrice, isServiceComingSoon } from '../utils/formatRupiah';
 import { getWhatsAppUrl } from '../constants/whatsapp';
 import { useLanguageStore } from '../store/languageStore';
 import { useThemeStore } from '../store/themeStore';
@@ -40,6 +41,11 @@ export default function PricelistPage() {
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState('all');
+  const [expandedIds, setExpandedIds] = useState({});
+
+  const toggleExpand = (id) => {
+    setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
 
   useEffect(() => {
     const fetchServices = async () => {
@@ -203,8 +209,7 @@ export default function PricelistPage() {
                     ))
                   ) : key === 'materials' && Array.isArray(items) ? (
                     items.map((mat, idx) => (
-                      <span key={idx} className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-purple-500/10 border border-purple-500/25 text-purple-300 text-xs font-medium rounded-xl">
-                        <span className="w-1.5 h-1.5 rounded-full bg-purple-400" />
+                      <span key={idx} className="inline-flex items-center px-2.5 py-1 bg-purple-500/10 border border-purple-500/25 text-purple-300 text-xs font-medium rounded-xl">
                         <span>{td(mat)}</span>
                       </span>
                     ))
@@ -299,12 +304,9 @@ export default function PricelistPage() {
                 className="bg-black/40 border border-white/10 rounded-2xl p-3.5 space-y-2.5 relative overflow-hidden"
               >
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-primary" />
                     <span className="text-white font-bold text-xs uppercase tracking-wider font-heading">
                       {td(type)}
                     </span>
-                  </div>
                   <span className={`text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
                     isPlastisol
                       ? 'bg-primary/15 text-primary border-primary/30'
@@ -316,38 +318,38 @@ export default function PricelistPage() {
 
                 <div className="space-y-1.5 pt-1">
                   {prices.lusin_2_6 && (
-                    <div className="flex items-center justify-between text-xs py-1 px-2 rounded-xl bg-primary/10 border border-primary/20">
-                      <div className="flex items-center gap-1">
-                        <span className="text-white/90 font-medium text-[11px]">
-                          {language === 'en' ? 'Wholesale (2-6 doz / 24+ pcs)' : 'Grosir (2–6 lsn / 24+ pcs)'}
+                    <div className="flex items-center justify-between gap-2 text-xs py-1.5 px-2.5 rounded-xl bg-primary/10 border border-primary/20">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="text-white/90 font-medium text-[11px] truncate">
+                          {language === 'en' ? '2-6 Doz (24+ pcs)' : '2–6 Lsn (24+ pcs)'}
                         </span>
-                        <span className="text-[9px] bg-primary text-white font-bold px-1.5 rounded">
+                        <span className="text-[9px] bg-primary text-white font-bold px-1.5 py-0.5 rounded shrink-0">
                           {language === 'en' ? 'Best' : 'Hemat'}
                         </span>
                       </div>
-                      <span className="text-white font-bold font-mono">
+                      <span className="text-white font-bold font-mono shrink-0 whitespace-nowrap">
                         {formatRupiah(prices.lusin_2_6)}
                       </span>
                     </div>
                   )}
 
                   {prices.lusin_1 && (
-                    <div className="flex items-center justify-between text-xs py-1 px-2 rounded-xl bg-white/[0.03] border border-white/5">
-                      <span className="text-white/70 text-[11px]">
+                    <div className="flex items-center justify-between gap-2 text-xs py-1.5 px-2.5 rounded-xl bg-white/[0.03] border border-white/5">
+                      <span className="text-white/70 text-[11px] truncate">
                         {language === 'en' ? '1 Dozen (12-23 pcs)' : '1 Lusin (12–23 pcs)'}
                       </span>
-                      <span className="text-white font-bold font-mono">
+                      <span className="text-white font-bold font-mono shrink-0 whitespace-nowrap">
                         {formatRupiah(prices.lusin_1)}
                       </span>
                     </div>
                   )}
 
                   {prices.satuan && (
-                    <div className="flex items-center justify-between text-xs py-1 px-2 rounded-xl bg-white/[0.03] border border-white/5">
-                      <span className="text-white/70 text-[11px]">
-                        {language === 'en' ? 'Retail / Single (1-11 pcs)' : 'Satuan (1–11 pcs)'}
+                    <div className="flex items-center justify-between gap-2 text-xs py-1.5 px-2.5 rounded-xl bg-white/[0.03] border border-white/5">
+                      <span className="text-white/70 text-[11px] truncate">
+                        {language === 'en' ? 'Single (1-11 pcs)' : 'Satuan (1–11 pcs)'}
                       </span>
-                      <span className="text-white font-bold font-mono">
+                      <span className="text-white font-bold font-mono shrink-0 whitespace-nowrap">
                         {formatRupiah(prices.satuan)}
                       </span>
                     </div>
@@ -362,6 +364,7 @@ export default function PricelistPage() {
   };
 
   const renderSizeChips = (service) => {
+    const isKaos = (service.name || '').toLowerCase().includes('kaos');
     const sizePricing = service.options_config?.size_pricing;
     const sizes = service.options_config?.sizes || (sizePricing ? Object.keys(sizePricing) : []);
     if (!sizes || sizes.length === 0) return null;
@@ -371,16 +374,22 @@ export default function PricelistPage() {
         <div className="flex items-center justify-between mb-2">
           <p className="text-primary text-xs tracking-wider uppercase font-bold flex items-center gap-1.5">
             <Icon name="scissors" size={13} className="text-primary" />
-            <span>{language === 'en' ? 'Size Availability & Surcharge' : 'Ukuran Kaos & Penyesuaian Harga'}</span>
+            <span>
+              {isKaos
+                ? (language === 'en' ? 'Size Availability & Surcharge' : 'Ukuran Kaos & Penyesuaian Harga')
+                : (language === 'en' ? 'Available Sizes' : 'Pilihan Ukuran Tersedia')}
+            </span>
           </p>
-          <span className="text-[10px] text-white/40">
-            {language === 'en' ? 'S - XL Standard' : 'S s/d XL Standar'}
-          </span>
+          {isKaos && (
+            <span className="text-[10px] text-white/40">
+              {language === 'en' ? 'S - XL Standard' : 'S s/d XL Standar'}
+            </span>
+          )}
         </div>
 
-        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+        <div className={`grid gap-2 ${isKaos ? 'grid-cols-3 sm:grid-cols-6' : 'grid-cols-2 sm:grid-cols-3'}`}>
           {sizes.map((size) => {
-            const surcharge = sizePricing && sizePricing[size] !== undefined ? parseInt(sizePricing[size]) : 0;
+            const surcharge = isKaos && sizePricing && sizePricing[size] !== undefined ? parseInt(sizePricing[size]) : 0;
             const isStandard = surcharge === 0;
 
             return (
@@ -392,7 +401,7 @@ export default function PricelistPage() {
                     : 'bg-amber-500/10 border-amber-500/30 shadow-sm shadow-amber-500/10'
                 }`}
               >
-                <span className="font-heading font-bold text-sm block text-white">
+                <span className="font-heading font-bold text-sm block text-white truncate">
                   {size}
                 </span>
                 <span className={`text-[10px] font-bold block mt-0.5 ${
@@ -406,11 +415,13 @@ export default function PricelistPage() {
             );
           })}
         </div>
-        <p className="text-white/40 text-[10px] mt-1.5">
-          {language === 'en'
-            ? '*Sizes S to XL standard price. Surcharge: XXL (+Rp 5,000), 3XL (+Rp 10,000), 4XL (+Rp 20,000).'
-            : '*Ukuran S hingga XL harga standar. Charge ukuran: XXL (+Rp 5.000), 3XL (+Rp 10.000), 4XL (+Rp 20.000).'}
-        </p>
+        {isKaos && (
+          <p className="text-white/40 text-[10px] mt-1.5">
+            {language === 'en'
+              ? '*Sizes S to XL standard price. Surcharge: XXL (+Rp 5,000), 3XL (+Rp 10,000), 4XL (+Rp 17,000).'
+              : '*Ukuran S hingga XL harga standar. Charge ukuran: XXL (+Rp 5.000), 3XL (+Rp 10.000), 4XL (+Rp 17.000).'}
+          </p>
+        )}
       </div>
     );
   };
@@ -429,30 +440,23 @@ export default function PricelistPage() {
 
       <Navbar />
 
-      <main className="flex-1 py-12 sm:py-16 relative z-10">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+      <PageHero
+        isLight={isLight}
+        badge={language === 'en' ? 'Official & Transparent Pricelist' : 'Pricelist Resmi & Transparan'}
+        titlePrefix={language === 'en' ? 'OFFICIAL' : 'DAFTAR HARGA'}
+        titleHighlight={language === 'en' ? 'PRICELIST' : 'RESMI & TRANSPARAN'}
+        subtitle={language === 'en'
+          ? 'Production price estimates for custom t-shirts, polos, hoodies, totebags, and high quality merchandise'
+          : 'Estimasi harga produksi sablon kaos, polo, hoodie, totebag, dan merchandise berkualitas tinggi'}
+      />
 
-          {/* Header */}
-          <div className="text-center mb-10 sm:mb-14 relative">
-            <ScrollReveal>
-              <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full border border-primary/30 bg-primary/10 text-primary text-xs font-bold tracking-wider uppercase mb-4 shadow-lg shadow-primary/10">
-                <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
-                {language === 'en' ? 'Official & Transparent Pricelist' : 'Pricelist Resmi & Transparan'}
-              </div>
-              <h1 className="font-heading text-4xl sm:text-5xl lg:text-6xl text-white tracking-wide">
-                {language === 'en' ? 'PRICE ' : 'DAFTAR '}<span className="text-gradient">{language === 'en' ? 'LIST' : 'HARGA'}</span>
-              </h1>
-              <div className="w-16 h-1 bg-gradient-to-r from-primary to-purple-500 rounded-full mx-auto my-3" />
-              <p className="text-white/60 text-xs sm:text-sm mt-3 max-w-lg mx-auto leading-relaxed">
-                {language === 'en'
-                  ? 'Production price estimates for custom t-shirts, polos, hoodies, totebags, and high quality merchandise'
-                  : 'Estimasi harga produksi sablon kaos, polo, hoodie, totebag, dan merchandise berkualitas tinggi'}
-              </p>
-            </ScrollReveal>
+      <main id="page-content" className={`flex-1 py-8 sm:py-12 relative z-10 ${isLight ? 'bg-slate-50' : 'bg-[#150d1a]'}`}>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
 
-            {/* Filter & Search */}
+          {/* Filter & Search */}
+          <div className="text-center mb-8 sm:mb-10 relative">
             <ScrollReveal direction="up" delay={100}>
-              <div className="flex flex-col sm:flex-row items-center justify-center gap-3 mt-8 max-w-xl mx-auto">
+              <div className="flex flex-col sm:flex-row items-center justify-center gap-3 max-w-xl mx-auto">
                 <div className="relative w-full sm:w-64">
                   <Icon name="search" size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-primary pointer-events-none shrink-0" />
                   <input
@@ -497,7 +501,7 @@ export default function PricelistPage() {
               <p className="text-white/60 text-sm">{language === 'en' ? 'No services match your search' : 'Tidak ada layanan yang sesuai dengan pencarian Anda'}</p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
               {filteredServices.map((service, index) => {
                 const sName = (service.name || '').toLowerCase();
                 const rawUnit = sName.includes('banner') ? 'm²' : sName.includes('stiker') ? 'lbr' : 'pcs';
@@ -507,10 +511,11 @@ export default function PricelistPage() {
                 const startingPrice = service.pricing_type === 'tiered'
                   ? formatRupiah(minPrice)
                   : formatRupiah(service.base_price || service.price_per_unit);
+                const isExpanded = Boolean(expandedIds[service.id]);
 
                 return (
                   <ScrollReveal key={service.id} direction="up" delay={index * 80}>
-                    <div className="glass-card-hover rounded-3xl p-6 sm:p-7 relative transition-all duration-300 group h-full flex flex-col justify-between border border-white/10 bg-white/[0.02]">
+                    <div className="glass-card-hover rounded-3xl p-6 sm:p-7 relative transition-all duration-300 group flex flex-col justify-between border border-white/10 bg-white/[0.02]">
                       <div>
                         <div className="flex items-start gap-4">
                           <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-primary/25 to-purple-500/20 border border-primary/30 flex items-center justify-center shrink-0 shadow-lg shadow-primary/20 group-hover:scale-110 transition-transform duration-300">
@@ -519,7 +524,7 @@ export default function PricelistPage() {
 
                           <div className="flex-1 min-w-0">
                             <div className="flex items-start justify-between gap-3">
-                              <h2 className="font-heading text-xl sm:text-2xl text-white tracking-wide leading-tight group-hover:text-primary transition-colors">
+                              <h2 className="font-heading text-lg sm:text-xl text-white tracking-wide leading-tight group-hover:text-primary transition-colors">
                                 {td(service.name)}
                               </h2>
                               <div className="text-right shrink-0">
@@ -529,13 +534,8 @@ export default function PricelistPage() {
                                       {language === 'en' ? 'From ' : 'Mulai '}{startingPrice}
                                     </p>
                                     <p className="text-white/40 text-[10px]">
-                                      / {unit} ({language === 'en' ? 'wholesale 2-6 doz' : 'grosir 2–6 lsn'})
+                                      / {unit}
                                     </p>
-                                    {getSatuanPrice(service) > minPrice && (
-                                      <p className="text-white/60 text-[9px] font-mono mt-0.5">
-                                        {language === 'en' ? 'Retail: ' : 'Satuan: '}{formatRupiah(getSatuanPrice(service))}
-                                      </p>
-                                    )}
                                   </div>
                                 ) : (
                                   <div>
@@ -550,7 +550,7 @@ export default function PricelistPage() {
                               <p className="text-white/60 text-xs leading-relaxed mt-1.5 line-clamp-2">{td(service.description)}</p>
                             )}
 
-                            <div className="flex items-center gap-2 mt-3">
+                            <div className="flex items-center flex-wrap gap-2 mt-3">
                               <span className="text-white/50 text-xs">{language === 'en' ? 'Min. ' : 'Min. '}<strong className="text-white font-semibold">{minOrder} {unit}</strong></span>
                               <span className={`px-2.5 py-0.5 text-[10px] font-bold rounded-full uppercase tracking-wider ${
                                 service.pricing_type === 'tiered' ? 'bg-primary/20 text-primary border border-primary/30' : 'bg-white/10 text-white/70 border border-white/15'
@@ -561,31 +561,65 @@ export default function PricelistPage() {
                           </div>
                         </div>
 
-                        {/* Content area */}
-                        <div className="mt-2 space-y-1">
-                          {renderPricingChips(service)}
-                          {renderShirtModels(service)}
-                          {renderSizeChips(service)}
-                          {renderPrintAreaOptions(service)}
-                          {renderOptions(service)}
-                        </div>
+                        {/* Dropdown Toggle Button */}
+                        <button
+                          type="button"
+                          onClick={() => toggleExpand(service.id)}
+                          aria-expanded={isExpanded}
+                          className={`mt-4 w-full flex items-center justify-between gap-2 px-4 py-2.5 rounded-2xl border text-xs font-semibold transition-all cursor-pointer ${
+                            isExpanded
+                              ? 'bg-primary/15 border-primary/35 text-primary'
+                              : 'bg-white/[0.03] hover:bg-white/[0.06] border-white/10 hover:border-primary/30 text-white/80 hover:text-white'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2">
+                            <Icon name="list" size={14} className="text-primary" />
+                            <span>
+                              {isExpanded
+                                ? (language === 'en' ? 'Hide Price & Spec Details' : 'Sembunyikan Rincian Lengkap')
+                                : (language === 'en' ? 'View Full Price & Specs' : 'Lihat Rincian Harga & Spesifikasi')}
+                            </span>
+                          </span>
+                          <Icon
+                            name="chevron-down"
+                            size={15}
+                            className={`text-primary transition-transform duration-300 ${isExpanded ? 'rotate-180' : ''}`}
+                          />
+                        </button>
+
+                        {/* Collapsible Content area */}
+                        {isExpanded && (
+                          <div className="mt-2 space-y-1 animate-fade-in">
+                            {renderPricingChips(service)}
+                            {renderShirtModels(service)}
+                            {renderSizeChips(service)}
+                            {renderPrintAreaOptions(service)}
+                            {renderOptions(service)}
+                          </div>
+                        )}
                       </div>
 
                       {/* CTA */}
                       <div className="mt-5 pt-4 border-t border-white/10 flex items-center justify-between">
-                        <span className="text-xs text-white/50 flex items-center gap-1.5">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" /> {language === 'en' ? '100% Print Guarantee' : 'Garansi Cetak 100%'}
+                        <span className="text-xs text-white/50">
+                          {language === 'en' ? '100% Print Guarantee' : 'Garansi Cetak 100%'}
                         </span>
-                        <Link
-                          to={`/pesan?service=${service.id}`}
-                          onClick={() => {
-                            selectService(service);
-                            setStep(2);
-                          }}
-                          className="btn-gradient-primary inline-flex items-center gap-1.5 py-2 px-5 rounded-2xl text-xs uppercase tracking-wider font-bold shadow-md shadow-primary/20"
-                        >
-                          {language === 'en' ? 'Order Now' : 'Pesan Sekarang'} <Icon name="arrow-right" size={13} />
-                        </Link>
+                        {isServiceComingSoon(service) ? (
+                          <span className="inline-flex items-center gap-1.5 py-2 px-5 rounded-2xl text-xs uppercase tracking-wider font-bold bg-amber-500/15 border border-amber-400/30 text-amber-300 cursor-not-allowed select-none">
+                            Coming Soon
+                          </span>
+                        ) : (
+                          <Link
+                            to={sName.includes('kaos') ? '/layanan/kaos' : `/pesan?service=${service.id}`}
+                            onClick={() => {
+                              selectService(service);
+                              setStep(2);
+                            }}
+                            className="btn-gradient-primary inline-flex items-center gap-1.5 py-2 px-5 rounded-2xl text-xs uppercase tracking-wider font-bold shadow-md shadow-primary/20"
+                          >
+                            {language === 'en' ? 'Order Now' : 'Pesan Sekarang'} <Icon name="arrow-right" size={13} />
+                          </Link>
+                        )}
                       </div>
                     </div>
                   </ScrollReveal>
@@ -597,8 +631,7 @@ export default function PricelistPage() {
           {/* Catatan */}
           <ScrollReveal direction="blur">
             <div className="mt-14 rounded-3xl border border-white/10 bg-white/[0.02] p-6 sm:p-8 backdrop-blur-xl">
-              <h3 className="font-heading text-xl sm:text-2xl text-white tracking-wide mb-5 flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-primary" />
+              <h3 className="font-heading text-lg sm:text-xl text-white tracking-wide mb-5">
                 {language === 'en' ? 'Terms & Additional Information' : 'Ketentuan & Informasi Tambahan'}
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -624,7 +657,7 @@ export default function PricelistPage() {
             <div className="mt-12 rounded-3xl border border-white/10 bg-gradient-to-r from-white/[0.04] via-primary/[0.05] to-white/[0.04] p-8 sm:p-10 text-center sm:text-left rounded-3xl flex flex-col sm:flex-row items-center justify-between gap-6 backdrop-blur-xl relative overflow-hidden">
               <div className="absolute -top-20 -right-20 w-48 h-48 bg-primary/20 rounded-full blur-3xl pointer-events-none" />
               <div className="relative z-10">
-                <h3 className="font-heading text-2xl sm:text-3xl text-white tracking-wide mb-2">
+                <h3 className="font-heading text-xl sm:text-2xl text-white tracking-wide mb-2">
                   {language === 'en' ? 'NEED SPECIAL BULK PRICING?' : 'BUTUH HARGA KHUSUS PARTAI BESAR?'}
                 </h3>
                 <p className="text-gray-400 text-xs sm:text-sm max-w-md">

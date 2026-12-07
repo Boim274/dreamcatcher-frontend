@@ -1,11 +1,12 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useOrderStore } from '../../store/orderStore';
 import { useLanguageStore } from '../../store/languageStore';
 import { useThemeStore } from '../../store/themeStore';
 import Icon from '../../components/ui/Icon';
 import { useToast } from '../../components/ui/Toast';
 import { formatRupiah } from '../../utils/formatRupiah';
-import { Link } from 'react-router-dom';
+import { getCleanConfigItems, SPEC_ICON_MAP, COLOR_SWATCH_MAP } from '../../utils/orderReceiptHelper';
 
 const LUSIN_PRESETS = [
   { lusin: 1, pcs: 12 },
@@ -23,7 +24,7 @@ export const ADULT_SIZES = [
   { size: 'XL', label: 'XL', name: 'Extra Large', desc: 'LD: 110 cm · P: 74 cm', surcharge: 0 },
   { size: 'XXL', label: 'XXL', name: 'Double XL', desc: 'LD: 116 cm · P: 76 cm', surcharge: 5000 },
   { size: '3XL', label: '3XL', name: 'Triple XL', desc: 'LD: 122 cm · P: 78 cm', surcharge: 10000 },
-  { size: '4XL', label: '4XL', name: 'Quadruple XL', desc: 'LD: 128 cm · P: 80 cm', surcharge: 20000 },
+  { size: '4XL', label: '4XL', name: 'Quadruple XL', desc: 'LD: 128 cm · P: 80 cm', surcharge: 17000 },
 ];
 
 export const KIDS_SIZES = [
@@ -53,18 +54,33 @@ export default function Step3Quantity() {
   const { theme } = useThemeStore();
   const isLight = theme === 'light';
 
+  // Tab State: 'adult' | 'kids' | 'all' (always default to adult since kids is Coming Soon)
+  const [activeTab, setActiveTab] = useState('adult');
+  const [showSizeGuideModal, setShowSizeGuideModal] = useState(false);
+
+  // Close size guide modal on Escape
+  useEffect(() => {
+    if (!showSizeGuideModal) return;
+    const handleKey = (e) => {
+      if (e.key === 'Escape') setShowSizeGuideModal(false);
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [showSizeGuideModal]);
+
+  // Ensure no kids quantities remain active while kids sizing is Coming Soon
+  useEffect(() => {
+    KIDS_SIZES.forEach((s) => {
+      if ((sizeQuantities?.[s.size] || 0) > 0) {
+        setSizeQuantity(s.size, 0);
+      }
+    });
+  }, []);
+
   if (!selectedService) return null;
 
   const serviceName = (selectedService.name || '').toLowerCase();
   const isKaos = serviceName.includes('kaos') || Boolean(config.sablonType);
-
-  // Tab State: 'adult' | 'kids' | 'all'
-  const initialTab = config.sizeCategory === 'anak'
-    ? 'kids'
-    : config.sizeCategory === 'dewasa'
-    ? 'adult'
-    : 'adult';
-  const [activeTab, setActiveTab] = useState(initialTab);
 
   const isLusinan = config.purchaseMethod === 'Lusinan';
   const minOrder = isLusinan ? 12 : (selectedService.minimum_order || 1);
@@ -92,18 +108,19 @@ export default function Step3Quantity() {
 
   // Quantities per group
   const adultSizeKeys = ADULT_SIZES.map((s) => s.size);
-  const kidsSizeKeys = KIDS_SIZES.map((s) => s.size);
   const adultQty = adultSizeKeys.reduce((sum, s) => sum + (sizeQuantities[s] || 0), 0);
-  const kidsQty = kidsSizeKeys.reduce((sum, s) => sum + (sizeQuantities[s] || 0), 0);
+  const kidsQty = 0;
 
   const handleLusinanPreset = (pcs) => {
     let targetSizes = [];
     if (isKaos) {
       if (activeTab === 'kids') {
-        targetSizes = KIDS_SIZES.slice(1, 5).map((s) => s.size); // Kids S, M, L, XL
-      } else {
-        targetSizes = ADULT_SIZES.slice(0, 4).map((s) => s.size); // S, M, L, XL
+        toast.info(language === 'en'
+          ? 'Kids sizes are currently Coming Soon. Please select Adult sizes.'
+          : 'Ukuran anak-anak saat ini Coming Soon. Silakan pilih Ukuran Dewasa.');
+        return;
       }
+      targetSizes = ADULT_SIZES.slice(0, 4).map((s) => s.size); // S, M, L, XL
     } else {
       targetSizes = rawSizes;
     }
@@ -132,9 +149,10 @@ export default function Step3Quantity() {
     nextStep();
   };
 
-  const renderSizeRow = (item) => {
+  const renderSizeRow = (item, optionsArg = {}) => {
+    const { comingSoon = false } = optionsArg;
     const size = item.size;
-    const qty = sizeQuantities[size] || 0;
+    const qty = comingSoon ? 0 : (sizeQuantities[size] || 0);
     const surcharge = sizePricing[size] !== undefined ? parseInt(sizePricing[size]) : (item.surcharge || 0);
     const unitPrice = getSizePrice(size);
     const subtotal = unitPrice * qty;
@@ -143,7 +161,9 @@ export default function Step3Quantity() {
       <div
         key={size}
         className={`grid grid-cols-[auto_1fr_auto] sm:grid-cols-[auto_1fr_auto_auto] gap-2 sm:gap-3 items-center px-3 sm:px-6 py-3 sm:py-3.5 border-b border-white/5 last:border-b-0 transition-colors ${
-          qty > 0
+          comingSoon
+            ? 'opacity-65 select-none'
+            : qty > 0
             ? isLight
               ? 'bg-primary/5'
               : 'bg-primary/[0.04]'
@@ -198,41 +218,49 @@ export default function Step3Quantity() {
 
         {/* Quantity Controls */}
         <div className="flex items-center gap-1 sm:gap-1.5 justify-end sm:justify-center shrink-0 w-28 sm:w-32">
-          <button
-            type="button"
-            onClick={() => setSizeQuantity(size, Math.max(0, qty - 1))}
-            className={`w-8 h-8 sm:w-9 sm:h-9 min-w-[32px] min-h-[32px] active:scale-95 flex items-center justify-center border rounded-lg sm:rounded-xl transition-all cursor-pointer shrink-0 ${
-              isLight
-                ? 'border-slate-200 hover:border-primary hover:bg-primary/10 text-slate-700'
-                : 'border-white/10 hover:border-primary hover:bg-primary/20 text-white'
-            }`}
-            aria-label={language === 'en' ? `Decrease ${size}` : `Kurang ${size}`}
-          >
-            <Icon name="minus" size={14} />
-          </button>
-          <input
-            type="number"
-            value={qty}
-            onChange={(e) => setSizeQuantity(size, Math.max(0, parseInt(e.target.value) || 0))}
-            className={`w-10 sm:w-14 text-center text-xs sm:text-sm font-bold rounded-lg sm:rounded-xl py-1.5 focus:border-primary focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none shrink-0 ${
-              isLight
-                ? 'bg-white border border-slate-200 text-slate-800'
-                : 'bg-white/5 border border-white/10 text-white'
-            }`}
-            min={0}
-          />
-          <button
-            type="button"
-            onClick={() => setSizeQuantity(size, qty + 1)}
-            className={`w-8 h-8 sm:w-9 sm:h-9 min-w-[32px] min-h-[32px] active:scale-95 flex items-center justify-center border rounded-lg sm:rounded-xl transition-all cursor-pointer shrink-0 ${
-              isLight
-                ? 'border-slate-200 hover:border-primary hover:bg-primary/10 text-slate-700'
-                : 'border-white/10 hover:border-primary hover:bg-primary/20 text-white'
-            }`}
-            aria-label={language === 'en' ? `Increase ${size}` : `Tambah ${size}`}
-          >
-            <Icon name="plus" size={14} />
-          </button>
+          {comingSoon ? (
+            <span className="inline-flex items-center justify-center px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider bg-amber-500/15 border border-amber-400/30 text-amber-300">
+              Coming Soon
+            </span>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => setSizeQuantity(size, Math.max(0, qty - 1))}
+                className={`w-8 h-8 sm:w-9 sm:h-9 min-w-[32px] min-h-[32px] active:scale-95 flex items-center justify-center border rounded-lg sm:rounded-xl transition-all cursor-pointer shrink-0 ${
+                  isLight
+                    ? 'border-slate-200 hover:border-primary hover:bg-primary/10 text-slate-700'
+                    : 'border-white/10 hover:border-primary hover:bg-primary/20 text-white'
+                }`}
+                aria-label={language === 'en' ? `Decrease ${size}` : `Kurang ${size}`}
+              >
+                <Icon name="minus" size={14} />
+              </button>
+              <input
+                type="number"
+                value={qty}
+                onChange={(e) => setSizeQuantity(size, Math.max(0, parseInt(e.target.value) || 0))}
+                className={`w-10 sm:w-14 text-center text-xs sm:text-sm font-bold rounded-lg sm:rounded-xl py-1.5 focus:border-primary focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none shrink-0 ${
+                  isLight
+                    ? 'bg-white border border-slate-200 text-slate-800'
+                    : 'bg-white/5 border border-white/10 text-white'
+                }`}
+                min={0}
+              />
+              <button
+                type="button"
+                onClick={() => setSizeQuantity(size, qty + 1)}
+                className={`w-8 h-8 sm:w-9 sm:h-9 min-w-[32px] min-h-[32px] active:scale-95 flex items-center justify-center border rounded-lg sm:rounded-xl transition-all cursor-pointer shrink-0 ${
+                  isLight
+                    ? 'border-slate-200 hover:border-primary hover:bg-primary/10 text-slate-700'
+                    : 'border-white/10 hover:border-primary hover:bg-primary/20 text-white'
+                }`}
+                aria-label={language === 'en' ? `Increase ${size}` : `Tambah ${size}`}
+              >
+                <Icon name="plus" size={14} />
+              </button>
+            </>
+          )}
         </div>
 
         {/* Subtotal on desktop */}
@@ -258,9 +286,9 @@ export default function Step3Quantity() {
       }`}>
         <div>
           <span className="text-[10px] font-bold tracking-[2px] uppercase text-primary bg-primary/10 px-2.5 py-1 rounded-full border border-primary/20">
-            {language === 'en' ? 'Step 3 of 6' : 'Langkah 3 dari 6'}
+            {language === 'en' ? 'Step 2 of 5' : 'Langkah 2 dari 5'}
           </span>
-          <h2 className={`font-heading text-2xl sm:text-3xl tracking-[1.5px] mt-2 ${
+          <h2 className={`font-heading text-lg sm:text-2xl tracking-[1.5px] mt-1.5 sm:mt-2 ${
             isLight ? 'text-slate-900' : 'text-white'
           }`}>
             {language === 'en' ? 'SIZE & QUANTITY' : 'UKURAN & JUMLAH'}
@@ -276,33 +304,103 @@ export default function Step3Quantity() {
         </div>
       </div>
 
-      {/* Config Summary Pills */}
-      <div className={`rounded-2xl border p-4 mb-6 ${
-        isLight ? 'border-slate-200 bg-slate-50' : 'border-white/10 bg-white/[0.02]'
-      }`}>
-        <p className="text-primary text-[11px] tracking-[1.5px] uppercase mb-2.5 font-bold">
-          {language === 'en' ? 'Configuration Summary' : 'Ringkasan Konfigurasi'}
-        </p>
-        <div className="flex flex-wrap gap-2">
-          {Object.entries(config).map(([key, val]) => {
-            if (!val || key === 'size') return null;
-            let displayVal = String(val);
-            if (key === 'sizeCategory') {
-              displayVal = val === 'anak' ? 'Anak-anak' : val === 'dewasa' ? 'Dewasa' : 'Dewasa & Anak';
-            }
-            return (
-              <span
-                key={key}
-                className={`px-3 py-1 border text-xs font-medium rounded-xl ${
-                  isLight ? 'bg-white border-slate-200 text-slate-700' : 'bg-white/5 border-white/10 text-gray-200'
+      {/* Config Summary Card */}
+      {(() => {
+        const cleanSpecs = getCleanConfigItems(config, language, td);
+        if (cleanSpecs.length === 0) return null;
+
+        return (
+          <div className={`rounded-2xl border p-4 sm:p-5 mb-6 transition-colors ${
+            isLight ? 'border-slate-200 bg-slate-50/80' : 'border-white/10 bg-white/[0.025]'
+          }`}>
+            <div className={`flex items-center justify-between gap-3 pb-3 mb-3.5 border-b ${
+              isLight ? 'border-slate-200/80' : 'border-white/10'
+            }`}>
+              <div className="flex items-center gap-2">
+                <span className="w-7 h-7 rounded-xl bg-primary/15 border border-primary/25 text-primary flex items-center justify-center shrink-0">
+                  <Icon name="sliders" size={14} />
+                </span>
+                <div>
+                  <p className="text-primary text-[11px] tracking-[1.5px] uppercase font-bold leading-none">
+                    {language === 'en' ? 'Configuration Summary' : 'Ringkasan Konfigurasi'}
+                  </p>
+                  <p className={`text-[11px] mt-0.5 ${isLight ? 'text-slate-500' : 'text-gray-400'}`}>
+                    {language === 'en' ? 'Selected specifications from previous step' : 'Spesifikasi pilihan dari langkah sebelumnya'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={prevStep}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-semibold transition-all cursor-pointer shrink-0 ${
+                  isLight
+                    ? 'bg-white border-slate-200 text-slate-700 hover:border-primary/40 hover:text-primary'
+                    : 'bg-white/5 border-white/10 text-gray-300 hover:border-primary/40 hover:text-primary hover:bg-primary/10'
                 }`}
               >
-                <span className="text-gray-400 mr-1 capitalize">{td(key)}:</span> {td(displayVal)}
-              </span>
-            );
-          })}
-        </div>
-      </div>
+                <Icon name="edit-2" size={12} />
+                <span>{language === 'en' ? 'Change' : 'Ubah'}</span>
+              </button>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-3.5 items-stretch">
+              {config.shirtModelImage && (
+                <div className={`flex sm:flex-col items-center sm:justify-center gap-3 sm:gap-1.5 p-2.5 rounded-xl border shrink-0 sm:w-28 ${
+                  isLight ? 'bg-white border-slate-200' : 'bg-black/30 border-white/10'
+                }`}>
+                  <img
+                    src={config.shirtModelImage}
+                    alt={config.shirtModel || 'Model Kaos'}
+                    className="w-12 h-12 sm:w-16 sm:h-16 rounded-lg object-cover border border-white/10 shrink-0"
+                  />
+                  <span className={`text-[10px] font-semibold sm:text-center leading-tight line-clamp-2 ${
+                    isLight ? 'text-slate-600' : 'text-gray-300'
+                  }`}>
+                    {config.shirtModel}
+                  </span>
+                </div>
+              )}
+
+              <div className="flex-1 grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                {cleanSpecs.map((spec) => {
+                  const iconName = SPEC_ICON_MAP[spec.key] || 'check-circle';
+                  const swatchHex = spec.key === 'color' ? COLOR_SWATCH_MAP[config.color] : null;
+                  return (
+                    <div
+                      key={spec.key}
+                      className={`px-3 py-2.5 rounded-xl border flex flex-col justify-center min-w-0 ${
+                        isLight ? 'bg-white border-slate-200/90' : 'bg-black/25 border-white/10'
+                      }`}
+                    >
+                      <div className="flex items-center gap-1.5 mb-1">
+                        <Icon name={iconName} size={11} className="text-primary shrink-0" />
+                        <span className={`text-[10px] uppercase tracking-wider font-semibold truncate ${
+                          isLight ? 'text-slate-500' : 'text-gray-400'
+                        }`}>
+                          {spec.label}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        {swatchHex && (
+                          <span
+                            className="w-3 h-3 rounded-full border border-white/30 shrink-0 shadow-sm"
+                            style={{ backgroundColor: swatchHex }}
+                          />
+                        )}
+                        <span className={`text-xs sm:text-[13px] font-bold truncate ${
+                          isLight ? 'text-slate-900' : 'text-white'
+                        }`}>
+                          {spec.value}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Lusinan Preset Selector */}
       {isLusinan && (
@@ -375,7 +473,7 @@ export default function Step3Quantity() {
                 onClick={() => setActiveTab('kids')}
                 className={`flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-200 cursor-pointer ${
                   activeTab === 'kids'
-                    ? 'bg-primary text-white shadow-md shadow-primary/25'
+                    ? 'bg-amber-500/20 text-amber-300 border border-amber-400/40'
                     : isLight
                     ? 'text-slate-600 hover:text-slate-900 hover:bg-white'
                     : 'text-gray-400 hover:text-white hover:bg-white/5'
@@ -383,13 +481,9 @@ export default function Step3Quantity() {
               >
                 <Icon name="smile" size={14} className="shrink-0" />
                 <span>{language === 'en' ? 'Kids Sizes' : 'Ukuran Anak-anak'}</span>
-                {kidsQty > 0 && (
-                  <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                    activeTab === 'kids' ? 'bg-white/20 text-white' : 'bg-primary/20 text-primary'
-                  }`}>
-                    {kidsQty}
-                  </span>
-                )}
+                <span className="text-[9px] px-1.5 py-0.5 rounded-full font-bold uppercase tracking-wider bg-amber-500/15 text-amber-300 border border-amber-400/30">
+                  Coming Soon
+                </span>
               </button>
 
               <button
@@ -427,13 +521,12 @@ export default function Step3Quantity() {
                 <Icon name="user" size={13} className="shrink-0 text-primary" /> Dewasa: <strong>{adultQty}</strong> pcs
               </span>
               <span className={`px-2.5 py-1 rounded-xl border flex items-center gap-1.5 transition-colors ${
-                kidsQty > 0
-                  ? 'border-primary/40 bg-primary/10 text-primary font-bold'
-                  : isLight
-                  ? 'border-slate-200 bg-white text-slate-500'
-                  : 'border-white/5 bg-white/[0.02] text-gray-400'
+                isLight
+                  ? 'border-amber-200 bg-amber-50 text-amber-700'
+                  : 'border-amber-400/25 bg-amber-500/10 text-amber-300'
               }`}>
-                <Icon name="smile" size={13} className="shrink-0 text-primary" /> Anak: <strong>{kidsQty}</strong> pcs
+                <Icon name="smile" size={13} className="shrink-0 text-amber-400" />
+                <span>Anak: <strong>Coming Soon</strong></span>
               </span>
             </div>
           </div>
@@ -447,13 +540,13 @@ export default function Step3Quantity() {
             ? (language === 'en' ? 'Distribution per Size' : 'Distribusi per Ukuran')
             : (language === 'en' ? 'Select Size & Quantity' : 'Pilih Ukuran & Jumlah')}
         </label>
-        <Link
-          to="/size-chart"
-          target="_blank"
-          className="text-primary text-[11px] sm:text-xs font-semibold hover:underline flex items-center gap-1.5 bg-primary/10 border border-primary/20 px-2.5 sm:px-3 py-1 rounded-full transition-colors hover:bg-primary/20 shrink-0"
+        <button
+          type="button"
+          onClick={() => setShowSizeGuideModal(true)}
+          className="text-primary text-[11px] sm:text-xs font-semibold flex items-center gap-1.5 bg-primary/10 border border-primary/20 px-2.5 sm:px-3 py-1 rounded-full transition-colors hover:bg-primary/20 shrink-0 cursor-pointer"
         >
           <Icon name="info" size={13} /> {language === 'en' ? 'Size Guide' : 'Panduan Ukuran'}
-        </Link>
+        </button>
       </div>
 
       {/* Size Table */}
@@ -480,12 +573,31 @@ export default function Step3Quantity() {
 
         {/* Kaos: Adult Tab */}
         {isKaos && activeTab === 'adult' && (
-          <div>{ADULT_SIZES.map(renderSizeRow)}</div>
+          <div>{ADULT_SIZES.map((item) => renderSizeRow(item))}</div>
         )}
 
-        {/* Kaos: Kids Tab */}
+        {/* Kaos: Kids Tab (Coming Soon) */}
         {isKaos && activeTab === 'kids' && (
-          <div>{KIDS_SIZES.map(renderSizeRow)}</div>
+          <div>
+            <div className={`px-4 sm:px-6 py-3.5 border-b flex items-start gap-2.5 text-xs ${
+              isLight
+                ? 'bg-amber-50 border-amber-200 text-amber-900'
+                : 'bg-amber-500/10 border-amber-400/20 text-amber-200'
+            }`}>
+              <Icon name="info" size={16} className="shrink-0 text-amber-400 mt-0.5" />
+              <div>
+                <p className="font-bold uppercase tracking-wider text-[11px] text-amber-400">
+                  {language === 'en' ? 'Kids Sizes — Coming Soon' : 'Ukuran Anak-anak — Coming Soon'}
+                </p>
+                <p className="mt-0.5 leading-relaxed opacity-90">
+                  {language === 'en'
+                    ? 'Note: Kids t-shirt sizing (Kids XS – Kids XL) is not yet available for ordering. Please switch to the Adult Sizes tab to continue your order.'
+                    : 'Catatan: Pemesanan kaos ukuran anak-anak (Kids XS – Kids XL) saat ini belum tersedia (Coming Soon). Silakan pilih tab Ukuran Dewasa untuk melanjutkan pesanan Anda.'}
+                </p>
+              </div>
+            </div>
+            {KIDS_SIZES.map((item) => renderSizeRow(item, { comingSoon: true }))}
+          </div>
         )}
 
         {/* Kaos: All Sizes Tab */}
@@ -497,15 +609,20 @@ export default function Step3Quantity() {
               <Icon name="user" size={13} className="shrink-0 text-primary" />
               <span>{language === 'en' ? 'Adult Sizes' : 'Ukuran Dewasa'}</span>
             </div>
-            {ADULT_SIZES.map(renderSizeRow)}
+            {ADULT_SIZES.map((item) => renderSizeRow(item))}
 
-            <div className={`px-3 sm:px-6 py-2 border-b border-t text-[11px] font-bold uppercase tracking-wider flex items-center gap-2 ${
-              isLight ? 'bg-slate-100/70 text-slate-800 border-slate-200' : 'bg-white/[0.03] text-primary border-white/10'
+            <div className={`px-3 sm:px-6 py-2.5 border-b border-t text-[11px] font-bold uppercase tracking-wider flex items-center justify-between gap-2 ${
+              isLight ? 'bg-amber-50/80 text-amber-900 border-amber-200' : 'bg-amber-500/10 text-amber-300 border-amber-400/20'
             }`}>
-              <Icon name="smile" size={13} className="shrink-0 text-primary" />
-              <span>{language === 'en' ? 'Kids Sizes' : 'Ukuran Anak-anak'}</span>
+              <span className="flex items-center gap-2">
+                <Icon name="smile" size={13} className="shrink-0 text-amber-400" />
+                <span>{language === 'en' ? 'Kids Sizes' : 'Ukuran Anak-anak'}</span>
+              </span>
+              <span className="text-[9px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30">
+                Coming Soon — {language === 'en' ? 'Not yet available' : 'Belum bisa dipesan'}
+              </span>
             </div>
-            {KIDS_SIZES.map(renderSizeRow)}
+            {KIDS_SIZES.map((item) => renderSizeRow(item, { comingSoon: true }))}
           </div>
         )}
 
@@ -541,14 +658,10 @@ export default function Step3Quantity() {
                 {totalQty} pcs
               </span>
             </div>
-            {isKaos && (adultQty > 0 || kidsQty > 0) && (
+            {isKaos && adultQty > 0 && (
               <p className={`text-xs mt-1 font-medium flex items-center gap-2 flex-wrap ${isLight ? 'text-slate-500' : 'text-gray-300'}`}>
                 <span className="flex items-center gap-1">
                   <Icon name="user" size={12} className="shrink-0 text-primary" /> Dewasa: <strong>{adultQty}</strong> pcs
-                </span>
-                <span>·</span>
-                <span className="flex items-center gap-1">
-                  <Icon name="smile" size={12} className="shrink-0 text-primary" /> Anak: <strong>{kidsQty}</strong> pcs
                 </span>
               </p>
             )}
@@ -581,81 +694,91 @@ export default function Step3Quantity() {
       </div>
 
       {/* Pricing Information Tier Card */}
-      {selectedService.pricing_type === 'tiered' && selectedService.pricing_config && (
-        <div className={`rounded-2xl border p-5 sm:p-6 mb-6 ${
-          isLight ? 'border-slate-200 bg-slate-50' : 'border-white/10 bg-white/[0.02]'
-        }`}>
-          <div className="mb-4">
-            <h3 className="text-primary text-xs font-bold uppercase tracking-[1.5px]">
-              {language === 'en' ? 'Tiered Pricing' : 'Tingkatan Harga (Tiered Pricing)'}
-            </h3>
-            <p className="text-gray-400 text-xs mt-1">
-              {language === 'en'
-                ? <>Prices are calculated <strong className="text-white">per pcs</strong> automatically. The higher the quantity, the more affordable the unit price.</>
-                : <>Harga dihitung <strong className="text-white">per pcs</strong> secara otomatis. Semakin banyak jumlah pesanan, semakin murah harga per pcs yang didapat.</>}
-            </p>
-          </div>
+      {selectedService.pricing_type === 'tiered' && selectedService.pricing_config && (() => {
+        const isLongSleeve = config.shirtModelId === 'long_sleeve' || (config.shirtModel || '').toLowerCase().includes('panjang');
+        const matchedModel = Array.isArray(options.shirt_models)
+          ? options.shirt_models.find((m) => m.id === (isLongSleeve ? 'long_sleeve' : 'short_sleeve'))
+          : null;
+        const modelSurcharge = isLongSleeve
+          ? (matchedModel?.surcharge !== undefined ? Number(matchedModel.surcharge) : 7000)
+          : (matchedModel?.surcharge !== undefined ? Number(matchedModel.surcharge) : 0);
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {Object.entries(selectedService.pricing_config).map(([type, prices]) => (
-              <div
-                key={type}
-                className={`border rounded-xl p-3.5 ${
-                  isLight ? 'bg-white border-slate-200' : 'border-white/10 bg-black/30'
-                }`}
-              >
-                <div className="flex items-center justify-between mb-2.5 pb-2 border-b border-white/5">
-                  <h4 className={`font-bold capitalize text-xs tracking-wide ${isLight ? 'text-slate-800' : 'text-white'}`}>
-                    {td(type)}
-                  </h4>
-                  <span className="text-[10px] text-gray-400 uppercase font-semibold">
-                    {language === 'en' ? 'Price / Pcs' : 'Harga / Pcs'}
-                  </span>
+        return (
+          <div className={`rounded-2xl border p-5 sm:p-6 mb-6 ${
+            isLight ? 'border-slate-200 bg-slate-50' : 'border-white/10 bg-white/[0.02]'
+          }`}>
+            <div className="mb-4">
+              <h3 className="text-primary text-xs font-bold uppercase tracking-[1.5px]">
+                {language === 'en' ? 'Tiered Pricing' : 'Tingkatan Harga (Tiered Pricing)'}
+              </h3>
+              <p className="text-gray-400 text-xs mt-1">
+                {language === 'en'
+                  ? <>Prices are calculated <strong className="text-white">per pcs</strong> automatically. The higher the quantity, the more affordable the unit price.</>
+                  : <>Harga dihitung <strong className="text-white">per pcs</strong> secara otomatis. Semakin banyak jumlah pesanan, semakin murah harga per pcs yang didapat.</>}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {Object.entries(selectedService.pricing_config).map(([type, prices]) => (
+                <div
+                  key={type}
+                  className={`border rounded-xl p-3.5 ${
+                    isLight ? 'bg-white border-slate-200' : 'border-white/10 bg-black/30'
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-2.5 pb-2 border-b border-white/5">
+                    <h4 className={`font-bold capitalize text-xs tracking-wide ${isLight ? 'text-slate-800' : 'text-white'}`}>
+                      {td(type)}
+                    </h4>
+                    <span className="text-[10px] text-gray-400 uppercase font-semibold">
+                      {language === 'en' ? 'Price / Pcs' : 'Harga / Pcs'}
+                    </span>
+                  </div>
+
+                  <div className="space-y-1.5 text-xs">
+                    {prices.satuan && (
+                      <div className="flex justify-between">
+                        <span className="text-gray-400">{language === 'en' ? 'Single (1–11):' : 'Satuan (1–11):'}</span>
+                        <span className="text-primary font-semibold">
+                          {formatRupiah(Number(prices.satuan) + modelSurcharge)}
+                        </span>
+                      </div>
+                    )}
+
+                    {prices.lusin_1 && (
+                      <div className="flex justify-between">
+                        <span className="text-gray-400">{language === 'en' ? '1 Dozen (12–23):' : '1 Lusin (12–23):'}</span>
+                        <span className="text-primary font-semibold">
+                          {formatRupiah(Number(prices.lusin_1) + modelSurcharge)}
+                        </span>
+                      </div>
+                    )}
+
+                    {prices.lusin_2_6 && (
+                      <div className="flex justify-between">
+                        <span className="text-gray-400">{language === 'en' ? '2–6 Dozen (24–72):' : '2–6 Lusin (24–72):'}</span>
+                        <span className="text-primary font-semibold">
+                          {formatRupiah(Number(prices.lusin_2_6) + modelSurcharge)}
+                        </span>
+                      </div>
+                    )}
+                  </div>
                 </div>
+              ))}
+            </div>
 
-                <div className="space-y-1.5 text-xs">
-                  {prices.satuan && (
-                    <div className="flex justify-between">
-                      <span className="text-gray-400">{language === 'en' ? 'Single (1–11):' : 'Satuan (1–11):'}</span>
-                      <span className="text-primary font-semibold">
-                        {formatRupiah(prices.satuan)}
-                      </span>
-                    </div>
-                  )}
-
-                  {prices.lusin_1 && (
-                    <div className="flex justify-between">
-                      <span className="text-gray-400">{language === 'en' ? '1 Dozen (12–23):' : '1 Lusin (12–23):'}</span>
-                      <span className="text-primary font-semibold">
-                        {formatRupiah(prices.lusin_1)}
-                      </span>
-                    </div>
-                  )}
-
-                  {prices.lusin_2_6 && (
-                    <div className="flex justify-between">
-                      <span className="text-gray-400">{language === 'en' ? '2–6 Dozen (24–72):' : '2–6 Lusin (24–72):'}</span>
-                      <span className="text-primary font-semibold">
-                        {formatRupiah(prices.lusin_2_6)}
-                      </span>
-                    </div>
-                  )}
-                </div>
-              </div>
-            ))}
+            <div className="mt-4 p-3 rounded-xl bg-primary/10 border border-primary/20 flex items-start gap-2">
+              <Icon name="info" size={14} className="shrink-0 text-primary mt-0.5" />
+              <p className="text-xs text-gray-300 leading-relaxed">
+                <span className="text-white font-semibold">{language === 'en' ? 'Note:' : 'Catatan:'}</span>{' '}
+                {language === 'en'
+                  ? 'System automatically applies tier discounts based on total quantity entered.'
+                  : 'Sistem secara otomatis menerapkan diskon tier sesuai akumulasi jumlah pcs yang Anda masukkan.'}
+              </p>
+            </div>
           </div>
-
-          <div className="mt-4 p-3 rounded-xl bg-primary/10 border border-primary/20 flex items-start gap-2">
-            <Icon name="info" size={14} className="shrink-0 text-primary mt-0.5" />
-            <p className="text-xs text-gray-300 leading-relaxed">
-              <span className="text-white font-semibold">{language === 'en' ? 'Note:' : 'Catatan:'}</span>{' '}
-              {language === 'en'
-                ? 'System automatically applies tier discounts based on total quantity entered.'
-                : 'Sistem secara otomatis menerapkan diskon tier sesuai akumulasi jumlah pcs yang Anda masukkan.'}
-            </p>
-          </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Navigation Buttons */}
       <div className={`flex items-center gap-2.5 sm:gap-4 mt-8 pt-5 sm:pt-6 border-t ${
@@ -677,6 +800,118 @@ export default function Step3Quantity() {
           <Icon name="arrow-right" size={16} className="shrink-0" />
         </button>
       </div>
+
+      {/* Simple Size Guide Modal */}
+      {showSizeGuideModal && createPortal(
+        <div
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-fade-in"
+          onClick={() => setShowSizeGuideModal(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label={language === 'en' ? 'Size Guide' : 'Panduan Ukuran'}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className={`w-full max-w-lg rounded-2xl border shadow-2xl overflow-hidden ${
+              isLight
+                ? 'bg-white border-slate-200 text-slate-900'
+                : 'bg-[#170f1d] border-white/15 text-white'
+            }`}
+          >
+            {/* Modal Header */}
+            <div className={`flex items-center justify-between px-5 py-4 border-b ${
+              isLight ? 'border-slate-200 bg-slate-50' : 'border-white/10 bg-white/[0.02]'
+            }`}>
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-primary/15 border border-primary/30 text-primary flex items-center justify-center shrink-0">
+                  <Icon name="ruler" size={16} />
+                </div>
+                <div>
+                  <h3 className={`font-heading text-lg tracking-wide leading-tight ${isLight ? 'text-slate-900' : 'text-white'}`}>
+                    {language === 'en' ? 'SIMPLE SIZE GUIDE' : 'PANDUAN UKURAN KAOS'}
+                  </h3>
+                  <p className={`text-[11px] ${isLight ? 'text-slate-500' : 'text-zinc-400'}`}>
+                    {language === 'en' ? 'Standard adult measurements (cm)' : 'Standar ukuran kaos dewasa (cm)'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSizeGuideModal(false)}
+                className={`p-1.5 rounded-xl transition-colors cursor-pointer ${
+                  isLight ? 'text-slate-500 hover:bg-slate-200 hover:text-slate-900' : 'text-zinc-400 hover:bg-white/10 hover:text-white'
+                }`}
+                aria-label={language === 'en' ? 'Close' : 'Tutup'}
+              >
+                <Icon name="x" size={18} />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-5 space-y-4">
+              <div className={`rounded-xl border overflow-hidden ${
+                isLight ? 'border-slate-200' : 'border-white/10 bg-black/20'
+              }`}>
+                <table className="w-full text-xs text-center">
+                  <thead className={isLight ? 'bg-slate-100 text-slate-700' : 'bg-white/[0.04] text-zinc-300'}>
+                    <tr>
+                      <th className="py-2.5 px-3 font-bold uppercase tracking-wider text-left">{language === 'en' ? 'Size' : 'Ukuran'}</th>
+                      <th className="py-2.5 px-3 font-bold uppercase tracking-wider">{language === 'en' ? 'Width' : 'Lebar'}</th>
+                      <th className="py-2.5 px-3 font-bold uppercase tracking-wider">{language === 'en' ? 'Chest' : 'Lingkar Dada'}</th>
+                      <th className="py-2.5 px-3 font-bold uppercase tracking-wider">{language === 'en' ? 'Length' : 'Panjang'}</th>
+                    </tr>
+                  </thead>
+                  <tbody className={`divide-y ${isLight ? 'divide-slate-100' : 'divide-white/5'}`}>
+                    {[
+                      { size: 'S', w: 47, ld: 94, p: 68 },
+                      { size: 'M', w: 49, ld: 98, p: 70 },
+                      { size: 'L', w: 52, ld: 104, p: 72 },
+                      { size: 'XL', w: 55, ld: 110, p: 74 },
+                      { size: 'XXL', w: 58, ld: 116, p: 76 },
+                      { size: '3XL', w: 61, ld: 122, p: 78 },
+                      { size: '4XL', w: 64, ld: 128, p: 80 },
+                    ].map((row) => (
+                      <tr key={row.size} className={isLight ? 'hover:bg-slate-50' : 'hover:bg-white/[0.03]'}>
+                        <td className="py-2 px-3 text-left font-bold text-primary">{row.size}</td>
+                        <td className="py-2 px-3">{row.w} cm</td>
+                        <td className="py-2 px-3">{row.ld} cm</td>
+                        <td className="py-2 px-3">{row.p} cm</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className={`rounded-xl p-3 text-[11px] space-y-1 border ${
+                isLight ? 'bg-slate-50 border-slate-200 text-slate-600' : 'bg-white/[0.03] border-white/10 text-zinc-300'
+              }`}>
+                <p>
+                  • <strong className={isLight ? 'text-slate-800' : 'text-white'}>{language === 'en' ? 'Chest Width' : 'Lebar Dada'}:</strong>{' '}
+                  {language === 'en' ? 'Measured armpit to armpit flat.' : 'Diukur mendatar dari ketiak kiri ke kanan.'}
+                </p>
+                <p>
+                  • <strong className={isLight ? 'text-slate-800' : 'text-white'}>{language === 'en' ? 'Tolerance' : 'Toleransi Jahit'}:</strong>{' '}
+                  ±1–2 cm ({language === 'en' ? 'Kids sizes: Coming Soon' : 'Ukuran anak-anak: Coming Soon'}).
+                </p>
+              </div>
+            </div>
+
+            {/* Modal Footer */}
+            <div className={`px-5 py-3.5 border-t flex justify-end ${
+              isLight ? 'border-slate-200 bg-slate-50' : 'border-white/10 bg-white/[0.02]'
+            }`}>
+              <button
+                type="button"
+                onClick={() => setShowSizeGuideModal(false)}
+                className="btn-gradient-primary px-5 py-2 rounded-xl text-xs font-bold uppercase tracking-wider cursor-pointer"
+              >
+                {language === 'en' ? 'Close' : 'Tutup'}
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
     </div>
   );
 }

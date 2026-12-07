@@ -112,8 +112,13 @@ export default function OrderReceipt({
   // Service & Config
   const serviceName = order?.items?.[0]?.service?.name || orderDraft?.selectedService?.name || 'Sablon Kaos';
   const config = orderDraft?.config || {};
+  const shirtModelLabel = config.shirtModel || order?.items?.[0]?.shirt_model || '';
   const cleanSpecs = isDraftMode ? getCleanConfigItems(config, language) : [];
   const configSummaryText = isDraftMode ? formatConfigSummary(config, language) : (order?.notes || '');
+  const formatAreaLabel = (raw) =>
+    String(raw || '')
+      .replace(/_/g, ' ')
+      .replace(/\b\w/g, (c) => c.toUpperCase());
 
   // Print Areas
   const printAreas = isDraftMode
@@ -507,9 +512,14 @@ export default function OrderReceipt({
               <span className="text-[10px] font-bold uppercase tracking-wider text-primary bg-primary/10 px-2 py-0.5 rounded border border-primary/20">
                 {serviceName}
               </span>
-              {config.shirtModel && (
+              {shirtModelLabel && (
                 <p className="font-bold text-xs mt-1.5 leading-snug">
-                  {config.shirtModel}
+                  {shirtModelLabel}
+                </p>
+              )}
+              {!isDraftMode && configSummaryText && (
+                <p className="text-[10px] opacity-70 mt-1 leading-relaxed">
+                  {configSummaryText}
                 </p>
               )}
             </div>
@@ -549,7 +559,7 @@ export default function OrderReceipt({
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="font-semibold truncate">
-                        {area.position || area.print_area || `Area ${idx + 1}`}
+                        {formatAreaLabel(area.position || area.print_area || `Area ${idx + 1}`)}
                       </p>
                       <p className="opacity-60 text-[9px]">
                         {area.printSize || area.print_size || '-'}
@@ -627,8 +637,7 @@ export default function OrderReceipt({
         {/* Down Payment (DP 50%) Highlight Box */}
         <div className="p-3.5 rounded-xl border border-primary/30 bg-primary/10 space-y-1 text-xs">
           <div className="flex justify-between items-center">
-            <span className="font-bold text-primary flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-primary" />
+            <span className="font-bold text-primary">
               {language === 'en' ? '50% Down Payment (DP):' : 'Uang Muka (DP 50%):'}
             </span>
             <span className="font-bold text-primary text-sm sm:text-base tabular-nums">
@@ -768,20 +777,6 @@ export default function OrderReceipt({
 
           {/* Actual Receipt Paper for Print & Image Capture */}
           {receiptContent}
-
-          {/* Bottom Actions Toolbar & Close */}
-          <div className="no-print bg-[#1a1222] border border-white/15 p-3 rounded-2xl flex flex-wrap items-center justify-between gap-2.5 shadow-2xl">
-            {showActions && renderActionButtons()}
-            {onClose && (
-              <button
-                type="button"
-                onClick={onClose}
-                className="px-4 py-2 sm:py-2.5 rounded-xl bg-white/10 hover:bg-white/20 active:scale-95 text-white text-xs font-bold transition-all cursor-pointer border border-white/10 ml-auto min-h-[40px]"
-              >
-                {language === 'en' ? 'Close' : 'Tutup'}
-              </button>
-            )}
-          </div>
         </div>
       </div>,
       document.body

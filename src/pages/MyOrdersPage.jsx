@@ -12,14 +12,17 @@ import ScrollReveal from '../components/ui/ScrollReveal';
 import Icon from '../components/ui/Icon';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import TestimonialForm from '../components/orders/TestimonialForm';
+import OrderReceipt from '../components/common/OrderReceipt';
+import OrderKwitansi from '../components/common/OrderKwitansi';
 import { formatRupiah } from '../utils/formatRupiah';
+import { canViewStruk, canViewKwitansi } from '../utils/orderReceiptHelper';
 import { waLink } from '../constants/whatsapp';
 import {
   CheckCircle, Clock, Package, CreditCard, Search, Filter, ShoppingBag,
   PartyPopper, XCircle, Phone, Hash, Lock,
   Truck, MapPin, MessageCircle, AlertTriangle, SearchX, Loader2,
   ChevronDown, ChevronUp, Image as ImageIcon, Ban, Star, Upload, X, Copy, Check,
-  ZoomIn, ExternalLink, Sparkles, Palette, Shirt
+  ZoomIn, ExternalLink, Sparkles, Palette, Shirt, Receipt, FileText
 } from 'lucide-react';
 import { getImageUrl } from '../utils/getImageUrl';
 import { getStatusSteps, getFilterTabs, statusOrder, getProgressPercent } from '../utils/orderStatus';
@@ -140,12 +143,9 @@ function ProgressBar({ status }) {
   return (
     <div className="mb-5 p-4 rounded-2xl bg-white/[0.02] border border-white/10 backdrop-blur-md">
       <div className="flex items-center justify-between mb-2.5">
-        <div className="flex items-center gap-2">
-          <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
-          <p className="text-xs font-semibold text-zinc-300">
-            {language === 'en' ? 'Step' : 'Tahap'} <span className="text-white font-bold">{currentIndex + 1}</span> {language === 'en' ? 'of' : 'dari'} {statusSteps.length}
-          </p>
-        </div>
+        <p className="text-xs font-semibold text-zinc-300">
+          {language === 'en' ? 'Step' : 'Tahap'} <span className="text-white font-bold">{currentIndex + 1}</span> {language === 'en' ? 'of' : 'dari'} {statusSteps.length}
+        </p>
         <span className="text-xs font-mono font-bold text-gradient-primary">
           {percent}% {language === 'en' ? 'Completed' : 'Selesai'}
         </span>
@@ -511,9 +511,13 @@ function ActionButtons({ order, onCancelSuccess, onTestimonialSuccess }) {
   const { language } = useLanguageStore();
   const [showCancelDialog, setShowCancelDialog] = useState(false);
   const [showTestimonial, setShowTestimonial] = useState(false);
+  const [showReceipt, setShowReceipt] = useState(false);
+  const [showKwitansi, setShowKwitansi] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const canCancel = ['pending', 'waiting_payment', 'waiting_verification', 'ready_to_process'].includes(order.status);
   const testimonial = order.testimonial || order.user_testimonial;
+  const allowStruk = canViewStruk(order);
+  const allowKwitansi = canViewKwitansi(order);
 
   const totalPaid = order.payments
     ?.filter(p => p.payment_status === 'verified' || p.payment_status === 'paid' || p.payment_status === 'dp')
@@ -538,11 +542,11 @@ function ActionButtons({ order, onCancelSuccess, onTestimonialSuccess }) {
 
   return (
     <>
-      <div className="flex gap-3 sm:gap-3.5 mt-5 flex-wrap sm:flex-nowrap items-stretch">
+      <div className="flex gap-2.5 sm:gap-3 mt-5 flex-wrap items-stretch">
         {(order.status === 'waiting_payment' || paymentRejected) && (
           <Link
             to={`/pesan/pembayaran/${order.order_code}`}
-            className="btn-gradient-primary flex-1 flex items-center justify-center gap-2.5 py-3.5 px-5 rounded-xl text-xs sm:text-[13px] uppercase tracking-wider font-bold shadow-md shadow-primary/20"
+            className="btn-gradient-primary flex-1 min-w-[165px] flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-xs uppercase tracking-wider font-bold shadow-md shadow-primary/20 whitespace-nowrap"
           >
             <CreditCard className="w-4 h-4 shrink-0" /> {paymentRejected ? (language === 'en' ? 'Re-upload' : 'Upload Ulang') : (language === 'en' ? 'Pay Now' : 'Bayar Sekarang')}
           </Link>
@@ -553,10 +557,28 @@ function ActionButtons({ order, onCancelSuccess, onTestimonialSuccess }) {
             <span>{language === 'en' ? 'Payment rejected. Please re-upload payment receipt.' : 'Pembayaran ditolak. Silakan upload ulang bukti pembayaran.'}</span>
           </div>
         )}
+        {allowStruk && (
+          <button
+            type="button"
+            onClick={() => setShowReceipt(true)}
+            className="btn-glass flex-1 min-w-[165px] flex items-center justify-center gap-2 px-4 py-3 rounded-xl border-primary/35 text-primary hover:bg-primary/10 text-xs uppercase tracking-wider font-semibold whitespace-nowrap cursor-pointer"
+          >
+            <Receipt className="w-4 h-4 shrink-0" /> {language === 'en' ? 'View Full Receipt' : 'Lihat Struk Lengkap'}
+          </button>
+        )}
+        {allowKwitansi && (
+          <button
+            type="button"
+            onClick={() => setShowKwitansi(true)}
+            className="btn-glass flex-1 min-w-[165px] flex items-center justify-center gap-2 px-4 py-3 rounded-xl border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/10 text-xs uppercase tracking-wider font-semibold whitespace-nowrap cursor-pointer"
+          >
+            <FileText className="w-4 h-4 shrink-0" /> {language === 'en' ? 'View Kwitansi' : 'Lihat Kwitansi'}
+          </button>
+        )}
         {canCancel && (
           <button
             onClick={() => setShowCancelDialog(true)}
-            className="btn-glass flex items-center justify-center gap-2.5 px-5 py-3.5 rounded-xl border-rose-500/30 text-rose-400 hover:bg-rose-500/10 text-xs sm:text-[13px] uppercase tracking-wider font-semibold"
+            className="btn-glass flex-1 min-w-[140px] flex items-center justify-center gap-2 px-4 py-3 rounded-xl border-rose-500/30 text-rose-400 hover:bg-rose-500/10 text-xs uppercase tracking-wider font-semibold whitespace-nowrap cursor-pointer"
           >
             <Ban className="w-4 h-4 shrink-0" /> {language === 'en' ? 'Cancel' : 'Batalkan'}
           </button>
@@ -569,14 +591,14 @@ function ActionButtons({ order, onCancelSuccess, onTestimonialSuccess }) {
           )}
           target="_blank"
           rel="noopener noreferrer"
-          className="btn-glass flex items-center justify-center gap-2.5 px-5 py-3.5 rounded-xl text-xs sm:text-[13px] uppercase tracking-wider font-semibold"
+          className="btn-glass flex-1 min-w-[155px] flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-xs uppercase tracking-wider font-semibold whitespace-nowrap"
         >
           <MessageCircle className="w-4 h-4 shrink-0" /> {language === 'en' ? 'Contact Admin' : 'Hubungi Admin'}
         </a>
         {order.status === 'completed' && (
           <button
             onClick={() => setShowTestimonial(true)}
-            className={`btn-glass flex items-center justify-center gap-2.5 px-5 py-3.5 rounded-xl text-xs sm:text-[13px] uppercase tracking-wider font-semibold ${testimonial ? 'border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/10' : 'border-amber-400/40 text-amber-400 hover:bg-amber-400/10'}`}
+            className={`btn-glass flex-1 min-w-[165px] flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-xs uppercase tracking-wider font-semibold whitespace-nowrap cursor-pointer ${testimonial ? 'border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/10' : 'border-amber-400/40 text-amber-400 hover:bg-amber-400/10'}`}
           >
             {testimonial ? <CheckCircle className="w-4 h-4 shrink-0" /> : <Star className="w-4 h-4 shrink-0" />}
             {testimonial ? (language === 'en' ? 'View / Edit Testimonial' : 'Lihat / Ubah Testimoni') : (language === 'en' ? 'Give Testimonial' : 'Beri Testimoni')}
@@ -619,6 +641,24 @@ function ActionButtons({ order, onCancelSuccess, onTestimonialSuccess }) {
         variant="danger"
         loading={cancelling}
       />
+
+      {showReceipt && (
+        <OrderReceipt
+          mode="modal"
+          order={order}
+          language={language}
+          onClose={() => setShowReceipt(false)}
+        />
+      )}
+
+      {showKwitansi && (
+        <OrderKwitansi
+          mode="modal"
+          order={order}
+          language={language}
+          onClose={() => setShowKwitansi(false)}
+        />
+      )}
 
       {showTestimonial && (
         <TestimonialForm
@@ -739,7 +779,7 @@ function GuestTrackForm() {
             <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-primary/20 to-purple-500/20 border border-primary/30 flex items-center justify-center mx-auto mb-4 shadow-lg shadow-primary/20">
               <Search className="w-8 h-8 text-primary" />
             </div>
-            <h2 className="font-heading text-2xl sm:text-3xl text-white tracking-wide mb-2">{language === 'en' ? 'TRACK ORDER' : 'LACAK PESANAN'}</h2>
+            <h2 className="font-heading text-xl sm:text-2xl text-white tracking-wide mb-2">{language === 'en' ? 'TRACK ORDER' : 'LACAK PESANAN'}</h2>
             <p className="text-white/60 text-xs sm:text-sm">{language === 'en' ? 'Enter your order code and phone number to track progress' : 'Masukkan kode pesanan dan nomor HP Anda untuk melacak progres'}</p>
           </div>
           <form onSubmit={handleTrack} className="space-y-4">
@@ -1182,7 +1222,7 @@ export default function MyOrdersPage() {
                   <Search size={13} />
                   <span>{language === 'en' ? 'Quick Tracking' : 'Lacak Cepat'}</span>
                 </div>
-                <h1 className={`font-heading text-3xl sm:text-4xl tracking-wide mb-3 ${isLight ? 'text-slate-900' : 'text-white'}`}>
+                <h1 className={`font-heading text-xl sm:text-2xl lg:text-3xl tracking-wide mb-3 ${isLight ? 'text-slate-900' : 'text-white'}`}>
                   {language === 'en' ? 'TRACK YOUR ORDER' : 'LACAK STATUS PESANAN'}
                 </h1>
                 <div className="w-16 h-1 bg-gradient-to-r from-primary to-purple-500 rounded-full mx-auto mb-3" />
@@ -1219,7 +1259,7 @@ export default function MyOrdersPage() {
               <Package size={13} />
               <span>{language === 'en' ? 'Member Dashboard' : 'Dashboard Member'}</span>
             </div>
-            <h1 className={`font-heading text-3xl sm:text-4xl tracking-wide mb-3 ${isLight ? 'text-slate-900' : 'text-white'}`}>{language === 'en' ? 'MY ORDERS' : 'PESANAN SAYA'}</h1>
+            <h1 className={`font-heading text-xl sm:text-2xl lg:text-3xl tracking-wide mb-3 ${isLight ? 'text-slate-900' : 'text-white'}`}>{language === 'en' ? 'MY ORDERS' : 'PESANAN SAYA'}</h1>
             <div className="w-16 h-1 bg-gradient-to-r from-primary to-purple-500 rounded-full mx-auto mb-3" />
             <p className={`text-xs sm:text-sm max-w-md mx-auto ${isLight ? 'text-slate-600' : 'text-white/60'}`}>{language === 'en' ? 'Manage and track progress of all your orders in one place' : 'Kelola dan pantau progres seluruh pesanan Anda di satu tempat'}</p>
           </ScrollReveal>
@@ -1275,7 +1315,7 @@ export default function MyOrdersPage() {
                 {language === 'en' ? 'Yuk, start ordering now!' : 'Yuk, mulai pesan sekarang!'}
               </p>
               <Link
-                to="/pesan"
+                to="/layanan"
                 className="btn-gradient-primary inline-flex items-center justify-center gap-2 py-3.5 px-8 rounded-2xl text-xs uppercase tracking-wider font-bold"
               >
                 <Icon name="plus" size={16} /> {language === 'en' ? 'Start Order Now' : 'Mulai Pesan Sekarang'}

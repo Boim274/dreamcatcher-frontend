@@ -101,7 +101,7 @@ export default function ProductDetailPage() {
               <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-primary/10 border border-primary/20 text-xs font-semibold text-primary uppercase tracking-wider mb-3">
                 {td(product.category?.name || (isEn ? 'Product Details' : 'Detail Produk'))}
               </div>
-              <h1 className={`font-heading text-3xl sm:text-4xl tracking-wide mb-3 ${
+              <h1 className={`font-heading text-xl sm:text-2xl lg:text-3xl tracking-wide mb-3 ${
                 isLight ? 'text-slate-900' : 'text-white'
               }`}>{td(product.name)}</h1>
               <div className="w-16 h-1 bg-gradient-to-r from-primary to-purple-500 rounded-full mx-auto" />
@@ -163,7 +163,7 @@ export default function ProductDetailPage() {
               <div>
                 {/* Price + Stock */}
                 <div className="flex flex-wrap items-center gap-3 sm:gap-4 mb-5 sm:mb-6">
-                  <p className="text-3xl sm:text-4xl font-bold text-gradient-primary">{formatRupiah(product.base_price)}</p>
+                  <p className="text-2xl sm:text-3xl font-bold text-gradient-primary">{formatRupiah(product.base_price)}</p>
                   <span className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold rounded-full ${
                     product.stock > 0 ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40' : 'bg-rose-500/20 text-rose-400 border border-rose-500/40'
                   }`}>

@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useOrderStore } from '../../store/orderStore';
 import { useLanguageStore } from '../../store/languageStore';
 import { useThemeStore } from '../../store/themeStore';
@@ -392,11 +393,13 @@ export default function Step2ServiceConfig() {
     setPrintAreaCustomSize,
     addPrintArea,
     removePrintArea,
+    resetForm,
     nextStep,
     prevStep,
   } = useOrderStore();
 
   const { t, td, language } = useLanguageStore();
+  const navigate = useNavigate();
   const toast = useToast();
   const [showErrors, setShowErrors] = useState(false);
   const [openDropdownId, setOpenDropdownId] = useState(null);
@@ -445,16 +448,18 @@ export default function Step2ServiceConfig() {
         shirtModelProductId: 1,
         shirtModelImage: '/products/kaos-lengan-pendek.jpg',
         shirtModelSurcharge: 0,
-        material: config.material || 'Cotton Combed 30s',
       });
     }
-  }, [isKaos, config.shirtModel, config.material, setConfig]);
+  }, [isKaos, config.shirtModel, setConfig]);
 
   const errors = {
     shirtModel: isKaos && !config.shirtModel,
     sablonType: isKaos && !config.sablonType,
     purchaseMethod: isKaos && !config.purchaseMethod,
     color: isKaos && !config.color,
+    material: (isKaos || isBanner || isStiker) && !config.material,
+    sizeCategory: isKaos && (!config.sizeCategory || config.sizeCategory === 'anak'),
+    areaCount: isKaos && !config.areaCount,
     areas: isKaos ? printAreas.map((a) => ({
       position: !a.position,
       size: !a.printSize || (a.printSize?.includes('custom') && (!a.customWidth || !a.customHeight || parseInt(a.customWidth) < 1 || parseInt(a.customWidth) > 100 || parseInt(a.customHeight) < 1 || parseInt(a.customHeight) > 100)),
@@ -462,7 +467,6 @@ export default function Step2ServiceConfig() {
     duplicatePosition:
       isKaos && printAreas.length === 2 && !!printAreas[0].position && printAreas[0].position === printAreas[1].position,
     size: (isBanner || isStiker) && !config.size,
-    material: (isBanner || isStiker) && !config.material,
     position: isBordir && !config.position,
   };
 
@@ -473,6 +477,9 @@ export default function Step2ServiceConfig() {
       if (errors.sablonType) { toast.warning(language === 'en' ? 'Please select sablon type' : 'Pilih jenis sablon'); return; }
       if (errors.purchaseMethod) { toast.warning(language === 'en' ? 'Please select purchase method' : 'Pilih metode pembelian'); return; }
       if (errors.color) { toast.warning(language === 'en' ? 'Please select shirt color' : 'Pilih warna kaos'); return; }
+      if (errors.material) { toast.warning(language === 'en' ? 'Please select fabric material' : 'Pilih jenis bahan kaos'); return; }
+      if (errors.sizeCategory) { toast.warning(language === 'en' ? 'Please select sizing category' : 'Pilih kategori ukuran kaos'); return; }
+      if (errors.areaCount) { toast.warning(language === 'en' ? 'Please select number of print areas' : 'Pilih jumlah area cetak'); return; }
       for (let i = 0; i < printAreas.length; i++) {
         if (errors.areas[i].position) { toast.warning(language === 'en' ? `Select print position for Area ${i + 1}` : `Pilih posisi cetak Area ${i + 1}`); return; }
         if (errors.areas[i].size) {
@@ -507,10 +514,19 @@ export default function Step2ServiceConfig() {
     value: type,
     label: td(type),
     subtitle: type === 'Plastisol'
-      ? (language === 'en' ? 'Durable & solid finish' : 'Tahan lama & solid')
+      ? (language === 'en'
+        ? '+Rp 15k single • 1 doz Rp 65k • 2–6 doz Rp 60k • Max 2 colors'
+        : '+Rp 15rb satuan • 1 lusin Rp 65rb • 2–6 lusin Rp 60rb • Maks. 2 warna')
       : type === 'DTF'
-      ? (language === 'en' ? 'Flexible & sharp detail' : 'Fleksibel & tajam semua bahan')
+      ? (language === 'en'
+        ? '+Rp 20k fixed (single & dozen) • Unlimited colors'
+        : '+Rp 20rb (satuan & lusinan tetap) • Bebas warna')
       : (language === 'en' ? 'Premium printing' : 'Kualitas premium'),
+    badge: type === 'Plastisol'
+      ? (language === 'en' ? 'Max 2 Colors' : 'Maks. 2 Warna')
+      : type === 'DTF'
+      ? (language === 'en' ? 'Full Color' : 'Bebas Warna')
+      : undefined,
     icon: 'sparkles',
   }));
 
@@ -554,21 +570,24 @@ export default function Step2ServiceConfig() {
 
   const sizeCategoryOptions = [
     {
-      value: 'all',
-      label: language === 'en' ? 'Adult & Kids (Combined)' : 'Dewasa & Anak-anak (Lengkap)',
-      subtitle: language === 'en' ? 'Can order both adult and kids sizes' : 'Bisa pesan ukuran dewasa dan anak sekaligus',
-      icon: 'users',
-    },
-    {
       value: 'dewasa',
-      label: language === 'en' ? 'Adult Only' : 'Ukuran Dewasa Saja',
-      subtitle: language === 'en' ? 'Standard sizes S, M, L, XL, XXL, 3XL, 4XL' : 'Ukuran S, M, L, XL, XXL, 3XL, 4XL',
+      label: language === 'en' ? 'Adult Sizes (S - 4XL)' : 'Ukuran Dewasa (S - 4XL)',
+      subtitle: language === 'en' ? 'Available for ordering now (S, M, L, XL, XXL, 3XL, 4XL)' : 'Tersedia untuk dipesan (S, M, L, XL, XXL, 3XL, 4XL)',
       icon: 'user',
     },
     {
+      value: 'all',
+      label: language === 'en' ? 'Adult & Kids' : 'Dewasa & Anak-anak',
+      subtitle: language === 'en' ? 'Adult sizes available • Kids sizes Coming Soon' : 'Dewasa tersedia • Catatan: Ukuran anak-anak Coming Soon',
+      badge: language === 'en' ? 'Kids: Coming Soon' : 'Anak: Coming Soon',
+      icon: 'users',
+    },
+    {
       value: 'anak',
-      label: language === 'en' ? 'Kids Only' : 'Ukuran Anak-anak Saja',
-      subtitle: language === 'en' ? 'Kids sizes (Kids XS - Kids XL / 1 - 10 yrs)' : 'Ukuran Kids XS s/d Kids XL (1 - 10 tahun)',
+      label: language === 'en' ? 'Kids Only (Kids XS - XL)' : 'Ukuran Anak-anak Saja',
+      subtitle: language === 'en' ? 'Coming Soon — Not yet available for ordering' : 'Coming Soon — Belum bisa dipesan saat ini',
+      badge: 'Coming Soon',
+      disabled: true,
       icon: 'user',
     },
   ];
@@ -607,9 +626,9 @@ export default function Step2ServiceConfig() {
       }`}>
         <div>
           <span className="text-[10px] font-bold tracking-[2px] uppercase text-primary bg-primary/10 px-2.5 py-1 rounded-full border border-primary/20">
-            {language === 'en' ? 'Step 2 of 6' : 'Langkah 2 dari 6'}
+            {language === 'en' ? 'Step 1 of 5' : 'Langkah 1 dari 5'}
           </span>
-          <h2 className={`font-heading text-xl sm:text-3xl tracking-[1.5px] mt-1.5 sm:mt-2 ${
+          <h2 className={`font-heading text-lg sm:text-2xl tracking-[1.5px] mt-1.5 sm:mt-2 ${
             isLight ? 'text-slate-900' : 'text-white'
           }`}>
             {language === 'en' ? 'SERVICE CONFIGURATION' : 'KONFIGURASI LAYANAN'}
@@ -655,14 +674,22 @@ export default function Step2ServiceConfig() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               {/* Short Sleeve Option */}
+              {(() => {
+                const shortModelOpt = Array.isArray(options.shirt_models) ? options.shirt_models.find((m) => m.id === 'short_sleeve') : null;
+                const shortSurcharge = shortModelOpt?.surcharge !== undefined ? Number(shortModelOpt.surcharge) : 0;
+                const longModelOpt = Array.isArray(options.shirt_models) ? options.shirt_models.find((m) => m.id === 'long_sleeve') : null;
+                const longSurcharge = longModelOpt?.surcharge !== undefined ? Number(longModelOpt.surcharge) : 7000;
+
+                return (
+                  <>
               <button
                 type="button"
                 onClick={() => setConfig({
                   shirtModel: 'Kaos Lengan Pendek',
                   shirtModelId: 'short_sleeve',
-                  shirtModelProductId: 1,
+                  shirtModelProductId: shortModelOpt?.product_id || 1,
                   shirtModelImage: '/products/kaos-lengan-pendek.jpg',
-                  shirtModelSurcharge: 0,
+                  shirtModelSurcharge: shortSurcharge,
                 })}
                 className={`p-3.5 sm:p-4 rounded-2xl border text-left flex items-center gap-3.5 transition-all outline-none cursor-pointer group ${
                   config.shirtModelId === 'short_sleeve' || config.shirtModel === 'Kaos Lengan Pendek' || !config.shirtModel
@@ -698,7 +725,7 @@ export default function Step2ServiceConfig() {
                     {language === 'en' ? 'Classic distro cut, cool & comfortable' : 'Potongan standar distro, adem & fleksibel'}
                   </p>
                   <span className="text-[10px] font-semibold text-emerald-400 mt-1 inline-block">
-                    {language === 'en' ? 'Standard Price' : 'Harga Standar'}
+                    {language === 'en' ? 'Standard Price (Rp 60.000)' : 'Harga Standar (Rp 60.000)'}
                   </span>
                 </div>
               </button>
@@ -709,9 +736,9 @@ export default function Step2ServiceConfig() {
                 onClick={() => setConfig({
                   shirtModel: 'Kaos Lengan Panjang',
                   shirtModelId: 'long_sleeve',
-                  shirtModelProductId: 9,
+                  shirtModelProductId: longModelOpt?.product_id || 9,
                   shirtModelImage: '/products/kaos-lengan-panjang.jpg',
-                  shirtModelSurcharge: 7000,
+                  shirtModelSurcharge: longSurcharge,
                 })}
                 className={`p-3.5 sm:p-4 rounded-2xl border text-left flex items-center gap-3.5 transition-all outline-none cursor-pointer group ${
                   config.shirtModelId === 'long_sleeve' || config.shirtModel === 'Kaos Lengan Panjang'
@@ -744,10 +771,13 @@ export default function Step2ServiceConfig() {
                     {language === 'en' ? 'Comfortable & versatile long sleeve' : 'Nyaman & elegan untuk harian & komunitas'}
                   </p>
                   <span className="text-[10px] font-semibold text-primary mt-1 inline-block">
-                    + Rp 7.000 / pcs
+                    + Rp {longSurcharge.toLocaleString('id-ID')} / pcs (Rp {(60000 + longSurcharge).toLocaleString('id-ID')})
                   </span>
                 </div>
               </button>
+                  </>
+                );
+              })()}
             </div>
           </div>
 
@@ -816,43 +846,53 @@ export default function Step2ServiceConfig() {
               isOpen={openDropdownId === 'shirt-material'}
               onToggle={(open) => setOpenDropdownId(open ? 'shirt-material' : null)}
               label={language === 'en' ? 'Fabric Material' : 'Jenis Bahan Kaos'}
+              required
               description={language === 'en'
                 ? '100% Pure cotton combed fabric thickness options.'
                 : 'Pilihan ketebalan kain katun combed murni standar distro.'}
-              value={config.material || 'Cotton Combed 30s'}
+              value={config.material || ''}
               onChange={(val) => setConfig({ material: val })}
               options={kaosMaterialOptions}
-              placeholder={language === 'en' ? 'Select fabric material...' : 'Pilih bahan kaos...'}
+              placeholder={language === 'en' ? 'Select fabric material...' : 'Pilih jenis bahan kaos...'}
+              error={showErrors && errors.material}
+              errorMessage={language === 'en' ? 'Please select fabric material' : 'Pilih salah satu jenis bahan kaos'}
               isLight={isLight}
             />
 
-            {/* 4. Kategori Ukuran Dropdown */}
+            {/* 5. Kategori Ukuran Dropdown */}
             <CustomDropdown
               id="dropdown-size-category"
               isOpen={openDropdownId === 'size-category'}
               onToggle={(open) => setOpenDropdownId(open ? 'size-category' : null)}
               label={language === 'en' ? 'Target Sizing Category' : 'Kategori Ukuran Kaos'}
+              required
               description={language === 'en'
-                ? 'Choose adult sizes, kids sizes, or both in one order.'
-                : 'Pilih ukuran dewasa, anak-anak, atau kombinasi keduanya dalam satu pesanan.'}
-              value={config.sizeCategory || 'all'}
-              onChange={(val) => setConfig({ sizeCategory: val })}
+                ? 'Choose adult sizes (Kids sizing is currently Coming Soon).'
+                : 'Pilih kategori ukuran (Catatan: ukuran anak-anak saat ini berstatus Coming Soon).'}
+              value={config.sizeCategory === 'anak' ? '' : (config.sizeCategory || '')}
+              onChange={(val) => {
+                if (val !== 'anak') setConfig({ sizeCategory: val });
+              }}
               options={sizeCategoryOptions}
-              placeholder={language === 'en' ? 'Select sizing category...' : 'Pilih kategori ukuran...'}
+              placeholder={language === 'en' ? 'Select sizing category...' : 'Pilih kategori ukuran kaos...'}
+              error={showErrors && errors.sizeCategory}
+              errorMessage={language === 'en' ? 'Please select sizing category' : 'Pilih salah satu kategori ukuran kaos'}
               isLight={isLight}
             />
 
-            {/* 5. Jumlah Area Cetak Dropdown */}
+            {/* 6. Jumlah Area Cetak Dropdown */}
             <CustomDropdown
               id="dropdown-area-count"
               isOpen={openDropdownId === 'area-count'}
               onToggle={(open) => setOpenDropdownId(open ? 'area-count' : null)}
               label={language === 'en' ? 'Number of Print Areas' : 'Jumlah Area Cetak'}
+              required
               description={language === 'en'
                 ? '1 Area = 1 print side. 2 Areas = 2 print sides (e.g. front + back).'
                 : '1 Area = 1 sisi cetak. 2 Area = 2 sisi cetak (misal depan + punggung).'}
-              value={printAreas.length.toString()}
+              value={config.areaCount || ''}
               onChange={(val) => {
+                setConfig({ areaCount: val });
                 if (val === '1' && printAreas.length > 1) {
                   removePrintArea(1);
                 } else if (val === '2' && printAreas.length < 2) {
@@ -861,61 +901,11 @@ export default function Step2ServiceConfig() {
               }}
               options={areaCountOptions}
               placeholder={language === 'en' ? 'Select print area count...' : 'Pilih jumlah area cetak...'}
+              error={showErrors && errors.areaCount}
+              errorMessage={language === 'en' ? 'Please select number of print areas' : 'Pilih jumlah area cetak'}
               isLight={isLight}
             />
           </div>
-
-          {/* Pricing Tier Preview Card for Selected Sablon Type */}
-          {config.sablonType && selectedService.pricing_config?.[config.sablonType.toLowerCase()] && (
-            <div className={`p-4 rounded-2xl border transition-colors ${
-              isLight ? 'bg-slate-50 border-slate-200 text-slate-700' : 'bg-white/[0.03] border-white/10 text-gray-300'
-            }`}>
-              <div className="flex items-center gap-1.5 font-semibold text-xs mb-2 text-primary">
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>
-                  {language === 'en' ? 'Estimated Pricing for' : 'Estimasi Harga'} {td(config.sablonType)}:
-                </span>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-center">
-                {selectedService.pricing_config[config.sablonType.toLowerCase()].satuan && (
-                  <div className={`p-2.5 rounded-xl border ${
-                    isLight ? 'bg-white border-slate-200' : 'bg-black/30 border-white/5'
-                  }`}>
-                    <span className="text-[10px] text-gray-400 block uppercase tracking-wider">
-                      {language === 'en' ? 'Single (1 pcs)' : 'Satuan (1 pcs)'}
-                    </span>
-                    <span className="text-primary font-bold text-xs sm:text-sm mt-0.5 block">
-                      Rp {Number(selectedService.pricing_config[config.sablonType.toLowerCase()].satuan).toLocaleString('id-ID')}
-                    </span>
-                  </div>
-                )}
-                {selectedService.pricing_config[config.sablonType.toLowerCase()].lusin_1 && (
-                  <div className={`p-2.5 rounded-xl border ${
-                    isLight ? 'bg-white border-slate-200' : 'bg-black/30 border-white/5'
-                  }`}>
-                    <span className="text-[10px] text-gray-400 block uppercase tracking-wider">
-                      {language === 'en' ? '1 Dozen (12 pcs)' : '1 Lusin (12 pcs)'}
-                    </span>
-                    <span className="text-primary font-bold text-xs sm:text-sm mt-0.5 block">
-                      Rp {Number(selectedService.pricing_config[config.sablonType.toLowerCase()].lusin_1).toLocaleString('id-ID')}
-                    </span>
-                  </div>
-                )}
-                {selectedService.pricing_config[config.sablonType.toLowerCase()].lusin_2_6 && (
-                  <div className={`p-2.5 rounded-xl border ${
-                    isLight ? 'bg-white border-slate-200' : 'bg-black/30 border-white/5'
-                  }`}>
-                    <span className="text-[10px] text-gray-400 block uppercase tracking-wider">
-                      {language === 'en' ? '2-6 Dozen' : '2-6 Lusin'}
-                    </span>
-                    <span className="text-primary font-bold text-xs sm:text-sm mt-0.5 block">
-                      Rp {Number(selectedService.pricing_config[config.sablonType.toLowerCase()].lusin_2_6).toLocaleString('id-ID')}
-                    </span>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
 
           {/* Print Areas Configuration Cards */}
           <div className="space-y-5 pt-2">
@@ -1009,7 +999,10 @@ export default function Step2ServiceConfig() {
                     {index === 1 && (
                       <button
                         type="button"
-                        onClick={() => removePrintArea(1)}
+                        onClick={() => {
+                          removePrintArea(1);
+                          setConfig({ areaCount: '1' });
+                        }}
                         aria-label={language === 'en' ? 'Remove print area 2' : 'Hapus area cetak 2'}
                         className={`text-gray-400 hover:text-pink-400 transition-colors p-1.5 rounded-lg flex items-center gap-1 text-xs ${
                           isLight ? 'hover:bg-slate-100' : 'hover:bg-white/5'
@@ -1304,7 +1297,10 @@ export default function Step2ServiceConfig() {
       }`}>
         <button
           type="button"
-          onClick={prevStep}
+          onClick={() => {
+            resetForm();
+            navigate(isKaos ? '/layanan/kaos' : '/layanan');
+          }}
           className="btn-glass flex items-center justify-center gap-1.5 py-3 px-4 sm:px-6 min-h-[44px] rounded-xl sm:rounded-2xl text-xs uppercase tracking-wider font-semibold text-gray-300 hover:text-white shrink-0 cursor-pointer"
         >
           <Icon name="arrow-left" size={16} /> <span>{language === 'en' ? 'Back' : 'Kembali'}</span>

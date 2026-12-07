@@ -10,7 +10,6 @@ import {
   X,
   Upload,
   Link as LinkIcon,
-  Star,
   ChevronLeft,
   ChevronRight,
   ImageIcon,
@@ -45,7 +44,7 @@ export default function PortfoliosPage() {
   const [pagination, setPagination] = useState({ current_page: 1, last_page: 1, total: 0, per_page: 15 });
   const [page, setPage] = useState(1);
   const fileInputRef = useRef(null);
-  const [filters, setFilters] = useState({ search: '', service_id: '', is_featured: '' });
+  const [filters, setFilters] = useState({ search: '', service_id: '' });
 
   const fetchData = async (signal, pageArg, overrideFilters) => {
     const p = pageArg || page;
@@ -54,7 +53,6 @@ export default function PortfoliosPage() {
       const params = { page: p, per_page: 15 };
       if (f.search) params.search = f.search;
       if (f.service_id) params.service_id = f.service_id;
-      if (f.is_featured) params.is_featured = f.is_featured;
       const result = await adminService.getPortfolios(params, signal);
       const svcRes = p === 1 ? await adminService.getServices({}, signal) : null;
       setPortfolios(result.data);
@@ -71,7 +69,7 @@ export default function PortfoliosPage() {
     const controller = new AbortController();
     fetchData(controller.signal);
     return () => controller.abort();
-  }, [page, filters.service_id, filters.is_featured]);
+  }, [page, filters.service_id]);
 
   const handleFilter = (key, value) => {
     setFilters((prev) => ({ ...prev, [key]: value }));
@@ -89,13 +87,13 @@ export default function PortfoliosPage() {
   };
 
   const handleResetFilters = () => {
-    const reset = { search: '', service_id: '', is_featured: '' };
+    const reset = { search: '', service_id: '' };
     setFilters(reset);
     setPage(1);
     fetchData(null, 1, reset);
   };
 
-  const hasActiveFilters = Boolean(filters.search || filters.service_id || filters.is_featured);
+  const hasActiveFilters = Boolean(filters.search || filters.service_id);
 
   const openModal = (portfolio = null) => {
     if (portfolio) {
@@ -206,16 +204,6 @@ export default function PortfoliosPage() {
     }
   };
 
-  const toggleFeatured = async (id, current) => {
-    try {
-      await adminService.updatePortfolio(id, { is_featured: !current });
-      fetchData();
-      toast.success(!current ? 'Ditandai sebagai Featured di Beranda' : 'Status Featured dinonaktifkan');
-    } catch (error) {
-      toast.error('Gagal mengubah status featured');
-    }
-  };
-
   return (
     <ErrorBoundary>
       <div className="space-y-6">
@@ -223,7 +211,7 @@ export default function PortfoliosPage() {
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
             <div className="flex items-center gap-2.5">
-              <h1 className="font-heading text-2xl sm:text-3xl text-white tracking-[1px]">Portofolio Produksi Apparel & Cetak</h1>
+              <h1 className="font-heading text-xl sm:text-2xl text-white tracking-[1px]">Portofolio Produksi Apparel & Cetak</h1>
               <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-primary/10 text-primary border border-primary/20">
                 {pagination.total} Total
               </span>
@@ -243,7 +231,7 @@ export default function PortfoliosPage() {
         {/* Filter Card */}
         <div className="bg-card/90 backdrop-blur-md border border-border/80 rounded-2xl p-4 sm:p-5 shadow-lg space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
-            <div className="sm:col-span-6 lg:col-span-6 relative">
+            <div className="sm:col-span-7 lg:col-span-7 relative">
               <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-primary pointer-events-none shrink-0" />
               <input
                 type="text"
@@ -266,7 +254,7 @@ export default function PortfoliosPage() {
               )}
             </div>
 
-            <div className="sm:col-span-3 lg:col-span-2">
+            <div className="sm:col-span-5 lg:col-span-3">
               <select
                 value={filters.service_id}
                 onChange={(e) => handleFilter('service_id', e.target.value)}
@@ -278,18 +266,6 @@ export default function PortfoliosPage() {
                     {s.name}
                   </option>
                 ))}
-              </select>
-            </div>
-
-            <div className="sm:col-span-3 lg:col-span-2">
-              <select
-                value={filters.is_featured}
-                onChange={(e) => handleFilter('is_featured', e.target.value)}
-                className="input-dark w-full"
-              >
-                <option value="">Semua Sorotan</option>
-                <option value="1">Featured Saja ⭐</option>
-                <option value="0">Biasa Saja</option>
               </select>
             </div>
 
@@ -339,21 +315,7 @@ export default function PortfoliosPage() {
                       )}
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-start justify-between gap-1">
-                        <p className="font-bold text-white text-sm truncate">{item.title}</p>
-                        <button
-                          onClick={() => toggleFeatured(item.id, item.is_featured)}
-                          className="p-1 text-gray-dark hover:text-amber-400 transition-colors flex-shrink-0"
-                          title="Toggle Featured"
-                          aria-label="Toggle Featured"
-                        >
-                          <Star
-                            size={16}
-                            className={item.is_featured ? 'text-amber-400' : 'text-gray'}
-                            fill={item.is_featured ? 'currentColor' : 'none'}
-                          />
-                        </button>
-                      </div>
+                      <p className="font-bold text-white text-sm truncate">{item.title}</p>
                       <p className="text-gray text-xs line-clamp-2 mt-0.5">
                         {item.description || 'Tidak ada deskripsi'}
                       </p>
@@ -361,19 +323,11 @@ export default function PortfoliosPage() {
                         <span className="inline-block px-2 py-0.5 rounded-md bg-ink border border-border text-primary text-[10px] font-semibold">
                           {item.service?.name || 'Umum'}
                         </span>
-                        {item.is_featured && (
-                          <span className="inline-block px-1.5 py-0.5 rounded-md bg-amber-500/10 text-amber-400 border border-amber-500/20 text-[10px] font-semibold">
-                            Featured ⭐
-                          </span>
-                        )}
                       </div>
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between pt-2.5 border-t border-border/60">
-                    <span className="text-gray text-xs font-mono bg-ink px-2 py-0.5 rounded border border-border">
-                      #{item.sort_order}
-                    </span>
+                  <div className="flex items-center justify-end pt-2.5 border-t border-border/60">
                     <div className="flex items-center gap-1.5">
                       <button
                         onClick={() => openModal(item)}
@@ -420,8 +374,6 @@ export default function PortfoliosPage() {
                       <th className="px-5 py-3.5 w-16">Foto</th>
                       <th className="px-5 py-3.5">Judul & Dokumentasi</th>
                       <th className="px-5 py-3.5">Layanan</th>
-                      <th className="px-5 py-3.5 text-center">Featured Beranda</th>
-                      <th className="px-5 py-3.5 text-center">Urutan</th>
                       <th className="px-5 py-3.5 text-right sticky right-0 bg-ink/90 backdrop-blur-sm z-10 shadow-[-8px_0_12px_-4px_rgba(0,0,0,0.3)]">
                         Aksi
                       </th>
@@ -459,26 +411,6 @@ export default function PortfoliosPage() {
                             {item.service?.name || 'Umum'}
                           </span>
                         </td>
-                        <td className="px-5 py-3.5 text-center">
-                          <button
-                            onClick={() => toggleFeatured(item.id, item.is_featured)}
-                            className={`p-2 rounded-xl transition-all ${
-                              item.is_featured
-                                ? 'bg-amber-500/15 text-amber-400 border border-amber-500/30 hover:bg-amber-500/25'
-                                : 'bg-ink border border-border text-gray hover:text-white'
-                            }`}
-                            title={item.is_featured ? 'Ditampilkan di Beranda (Klik untuk batalkan)' : 'Jadikan Featured di Beranda'}
-                          >
-                            <Star
-                              size={16}
-                              className={item.is_featured ? 'text-amber-400' : 'text-gray'}
-                              fill={item.is_featured ? 'currentColor' : 'none'}
-                            />
-                          </button>
-                        </td>
-                        <td className="px-5 py-3.5 text-center text-gray-light font-mono text-xs">
-                          {item.sort_order}
-                        </td>
                         <td className="px-5 py-3.5 text-right sticky right-0 bg-card group-hover:bg-ink/90 transition-colors z-10 shadow-[-8px_0_12px_-4px_rgba(0,0,0,0.25)]">
                           <div className="flex items-center justify-end gap-2">
                             <button
@@ -502,7 +434,7 @@ export default function PortfoliosPage() {
 
                     {portfolios.length === 0 && (
                       <tr>
-                        <td colSpan={6} className="px-5 py-14 text-center">
+                        <td colSpan={4} className="px-5 py-14 text-center">
                           <div className="w-14 h-14 mx-auto rounded-2xl bg-ink border border-border flex items-center justify-center text-gray mb-3">
                             <ImageIcon size={28} />
                           </div>
@@ -698,56 +630,22 @@ export default function PortfoliosPage() {
                   )}
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="text-[11px] font-semibold text-gray uppercase tracking-wider block mb-1.5">
-                      Layanan Terkait
-                    </label>
-                    <select
-                      value={form.service_id}
-                      onChange={(e) => setForm({ ...form, service_id: e.target.value })}
-                      className="input-dark w-full"
-                    >
-                      <option value="">Umum (Semua Layanan)</option>
-                      {services.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="text-[11px] font-semibold text-gray uppercase tracking-wider block mb-1.5">
-                      Urutan Tampil
-                    </label>
-                    <input
-                      type="number"
-                      value={form.sort_order}
-                      onChange={(e) => setForm({ ...form, sort_order: parseInt(e.target.value) || 0 })}
-                      className="input-dark w-full"
-                      min="0"
-                    />
-                  </div>
-                </div>
-
-                <div className="pt-2">
-                  <label className="flex items-center gap-2.5 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={form.is_featured}
-                      onChange={(e) => setForm({ ...form, is_featured: e.target.checked })}
-                      className="w-4 h-4 rounded text-primary focus:ring-primary bg-ink border-border"
-                    />
-                    <div>
-                      <span className="font-semibold text-white text-sm flex items-center gap-1.5">
-                        <Star size={14} className="text-amber-400" fill="currentColor" /> Tampilkan sebagai Featured di Beranda
-                      </span>
-                      <p className="text-gray text-[11px] mt-0.5">
-                        Karya ini akan diutamakan pada slider atau showcase galeri utama.
-                      </p>
-                    </div>
+                <div>
+                  <label className="text-[11px] font-semibold text-gray uppercase tracking-wider block mb-1.5">
+                    Layanan Terkait
                   </label>
+                  <select
+                    value={form.service_id}
+                    onChange={(e) => setForm({ ...form, service_id: e.target.value })}
+                    className="input-dark w-full"
+                  >
+                    <option value="">Umum (Semua Layanan)</option>
+                    {services.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
                 {/* Modal Actions */}

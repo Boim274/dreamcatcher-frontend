@@ -224,7 +224,7 @@ export default function OrdersPage() {
         {/* Page Header */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
-            <h1 className="font-heading text-2xl sm:text-3xl text-white tracking-[1px]">
+            <h1 className="font-heading text-xl sm:text-2xl text-white tracking-[1px]">
               Kelola Pesanan
             </h1>
             <p className="text-gray text-xs sm:text-sm mt-0.5">

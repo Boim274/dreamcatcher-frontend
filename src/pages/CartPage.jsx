@@ -110,7 +110,7 @@ export default function CartPage() {
             <div className="w-20 h-20 rounded-3xl bg-primary/15 border border-primary/30 flex items-center justify-center mx-auto mb-6 shadow-xl shadow-primary/20">
               <ShoppingBag size={36} className="text-primary" />
             </div>
-            <h1 className={`font-heading text-3xl sm:text-4xl tracking-wide mb-2 ${isLight ? 'text-slate-900' : 'text-white'}`}>
+            <h1 className={`font-heading text-xl sm:text-2xl lg:text-3xl tracking-wide mb-2 ${isLight ? 'text-slate-900' : 'text-white'}`}>
               {isEn ? 'CART' : 'KERANJANG'} <span className="text-gradient">{isEn ? 'EMPTY' : 'KOSONG'}</span>
             </h1>
             <p className={`text-sm max-w-sm mx-auto mb-8 leading-relaxed ${isLight ? 'text-slate-600' : 'text-gray-400'}`}>
@@ -119,7 +119,7 @@ export default function CartPage() {
                 : 'Anda belum menambahkan produk ke keranjang. Jelajahi katalog layanan sablon dan produk kustom kami sekarang!'}
             </p>
             <Link
-              to="/pesan"
+              to="/layanan"
               className="btn-gradient-primary inline-flex items-center gap-2.5 py-3.5 px-8 rounded-full text-xs uppercase tracking-wider font-bold shadow-lg shadow-primary/25"
             >
               {isEn ? 'Start Order Now' : 'Mulai Pesan Sekarang'} <ChevronLeft size={16} className="rotate-180" />
@@ -149,11 +149,10 @@ export default function CartPage() {
           {/* Header */}
           <div className="text-center mb-10 sm:mb-12 relative">
             <ScrollReveal>
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-primary/30 bg-primary/10 text-primary text-[11px] font-bold tracking-[2px] uppercase mb-4 shadow-inner">
-                <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
+              <div className="inline-flex items-center px-3.5 py-1.5 rounded-full border border-primary/30 bg-primary/10 text-primary text-[11px] font-bold tracking-[2px] uppercase mb-4 shadow-inner">
                 {isEn ? 'Your Shopping Cart' : 'Keranjang Belanja Anda'}
               </div>
-              <h1 className={`font-heading text-4xl sm:text-5xl tracking-wide ${isLight ? 'text-slate-900' : 'text-white'}`}>
+              <h1 className={`font-heading text-2xl sm:text-3xl lg:text-[34px] tracking-wide ${isLight ? 'text-slate-900' : 'text-white'}`}>
                 {isEn ? 'PRODUCT' : 'KERANJANG'} <span className="text-gradient">{isEn ? 'CART' : 'PRODUK'}</span>
               </h1>
               <p className={`text-xs sm:text-sm mt-2 ${isLight ? 'text-slate-600' : 'text-gray-400'}`}>

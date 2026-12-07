@@ -8,13 +8,13 @@ import { orderService } from '../../services/orderService';
 import { useAuthStore } from '../../store/authStore';
 import { useToast } from '../../components/ui/Toast';
 import { formatRupiah } from '../../utils/formatRupiah';
+import { getImageUrl } from '../../utils/getImageUrl';
 import Icon from '../../components/ui/Icon';
 import CustomerProfileModal from '../../components/common/CustomerProfileModal';
 import PhoneCountryInput from '../../components/common/PhoneCountryInput';
-import OrderReceipt from '../../components/common/OrderReceipt';
-import { getCleanConfigItems, formatConfigSummary } from '../../utils/orderReceiptHelper';
+import { getCleanConfigItems, formatConfigSummary, SPEC_ICON_MAP, COLOR_SWATCH_MAP } from '../../utils/orderReceiptHelper';
 import { getWhatsAppUrl } from '../../constants/whatsapp';
-import { Printer, Eye, Receipt, Layers } from 'lucide-react';
+import { ShoppingBag, Sparkles, Calculator, Lock, Pencil } from 'lucide-react';
 
 export default function Step6Checkout() {
   const navigate = useNavigate();
@@ -26,30 +26,32 @@ export default function Step6Checkout() {
   const [submitting, setSubmitting] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [showProfileModal, setShowProfileModal] = useState(false);
-  const [showReceiptModal, setShowReceiptModal] = useState(false);
+
+  const isContactLocked = Boolean(isAuthenticated && user);
 
   const [form, setForm] = useState({
-    name: customerData.name || (isAuthenticated ? user?.name : '') || '',
-    phone: customerData.phone || (isAuthenticated ? user?.phone : '') || '',
-    email: customerData.email || (isAuthenticated ? user?.email : '') || '',
+    name: (isAuthenticated ? user?.name : customerData.name) || '',
+    phone: (isAuthenticated ? user?.phone : customerData.phone) || '',
+    email: (isAuthenticated ? user?.email : customerData.email) || '',
     address: customerData.address || (isAuthenticated ? user?.address : '') || '',
     deliveryMethod: customerData.deliveryMethod || 'pickup',
     description: customerData.description || '',
   });
   const [errors, setErrors] = useState({});
 
-  // Sync profile data from user if form fields are still empty
+  // Sync profile data strictly from logged-in user so edits via Profile / Pengaturan Akun reflect immediately
   useEffect(() => {
-    if (user) {
+    if (isAuthenticated && user) {
       setForm((prev) => ({
         ...prev,
-        name: prev.name || user.name || '',
-        phone: prev.phone || user.phone || '',
-        email: prev.email || user.email || '',
-        address: prev.address || user.address || '',
+        name: user.name || '',
+        phone: user.phone || '',
+        email: user.email || '',
+        address: user.address || prev.address || '',
       }));
+      setErrors((prev) => ({ ...prev, name: null, phone: null }));
     }
-  }, [user]);
+  }, [isAuthenticated, user]);
 
   useEffect(() => {
     if (showConfirm) {
@@ -91,6 +93,9 @@ export default function Step6Checkout() {
     const firstError = Object.values(errs)[0];
     if (firstError) {
       toast.warning(firstError);
+      if (isContactLocked && (errs.name || errs.phone)) {
+        setShowProfileModal(true);
+      }
       return false;
     }
     return true;
@@ -118,15 +123,14 @@ export default function Step6Checkout() {
         ? `${selectedService.name} (${config.shirtModel})`
         : selectedService.name;
 
+      const normalizeDesignType = (t) => (t === 'ai_generated' ? 'ai_generated' : 'uploaded');
+
       if (breakdown.length > 0) {
         breakdown.forEach(({ size, qty, unitPrice }) => {
           printAreas.forEach((area, areaIndex) => {
             const areaPrice = areaIndex > 0 ? areaSurcharge : unitPrice;
             const targetDesignId = area.design?.id || printAreas[0]?.design?.id || design?.id || null;
-            const targetDesignType = (area.design?.type === 'chat_upload' ? 'uploaded' : area.design?.type)
-              || (printAreas[0]?.design?.type === 'chat_upload' ? 'uploaded' : printAreas[0]?.design?.type)
-              || design?.type
-              || 'uploaded';
+            const targetDesignType = normalizeDesignType(area.design?.type || printAreas[0]?.design?.type || design?.type);
 
             const variantParts = [];
             if (config.shirtModel) variantParts.push(`Model: ${config.shirtModel}`);
@@ -157,7 +161,7 @@ export default function Step6Checkout() {
         const totalQty = useOrderStore.getState().getTotalQuantity() || useOrderStore.getState().quantity || 1;
         const unitPrice = useOrderStore.getState().getUnitPrice() || parseFloat(selectedService.base_price) || 0;
         const targetDesignId = printAreas[0]?.design?.id || design?.id || null;
-        const targetDesignType = (printAreas[0]?.design?.type === 'chat_upload' ? 'uploaded' : printAreas[0]?.design?.type) || design?.type || 'uploaded';
+        const targetDesignType = normalizeDesignType(printAreas[0]?.design?.type || design?.type);
 
         const variantParts = [];
         if (config.shirtModel) variantParts.push(`Model: ${config.shirtModel}`);
@@ -208,15 +212,6 @@ export default function Step6Checkout() {
         items,
       });
 
-      // Update user profile in background if phone/address was newly filled
-      if (user && (form.phone !== user.phone || form.name !== user.name || (form.address && form.address !== user.address))) {
-        authService.updateProfile({
-          name: form.name.trim() || user.name,
-          phone: form.phone.trim() || user.phone,
-          address: form.address.trim() || user.address || '',
-        }).catch(() => {});
-      }
-
       const orderCode = result.order?.order_code || result.order_code;
       toast.success(language === 'en' ? 'Order placed successfully!' : 'Pesanan berhasil dibuat!');
       resetAll();
@@ -247,6 +242,29 @@ export default function Step6Checkout() {
 
   const cleanSpecs = getCleanConfigItems(config, language, td);
   const totalQty = orderStore.getTotalQuantity ? orderStore.getTotalQuantity() : Object.values(sizeQuantities || {}).reduce((a, b) => a + b, 0);
+  const options = selectedService?.options_config || {};
+  const printPositions = options.print_positions || [];
+  const printSizes = options.print_sizes || [];
+  const getPositionLabel = (value) => printPositions.find((p) => p.value === value)?.label || value;
+  const getSizeLabel = (value) => printSizes.find((s) => s.value === value)?.label || value;
+
+  const specCards = [
+    ...cleanSpecs,
+    ...(cleanSpecs.some((item) => item.key === 'areaCount')
+      ? []
+      : [{
+          key: 'areaCount',
+          label: language === 'en' ? 'Print Areas' : 'Jumlah Area Cetak',
+          value: language === 'en'
+            ? `${printAreas.length} ${printAreas.length > 1 ? 'Areas' : 'Area'}`
+            : `${printAreas.length} Area`,
+        }]),
+    {
+      key: 'totalQuantity',
+      label: language === 'en' ? 'Total Quantity' : 'Total Kuantitas',
+      value: `${totalQty} pcs`,
+    },
+  ];
 
   return (
     <div className={`rounded-2xl sm:rounded-3xl border p-4 sm:p-8 backdrop-blur-xl shadow-2xl relative overflow-hidden transition-colors ${
@@ -261,9 +279,9 @@ export default function Step6Checkout() {
       }`}>
         <div>
           <span className="text-[10px] font-bold tracking-[2px] uppercase text-primary bg-primary/10 px-2.5 py-1 rounded-full border border-primary/20">
-            {language === 'en' ? 'Step 6 of 6' : 'Langkah 6 dari 6'}
+            {language === 'en' ? 'Step 5 of 5' : 'Langkah 5 dari 5'}
           </span>
-          <h2 className={`font-heading text-xl sm:text-3xl tracking-[1.5px] mt-1.5 sm:mt-2 ${
+          <h2 className={`font-heading text-lg sm:text-2xl tracking-[1.5px] mt-1.5 sm:mt-2 ${
             isLight ? 'text-slate-900' : 'text-white'
           }`}>
             {language === 'en' ? 'CUSTOMER DETAILS & CHECKOUT' : 'DATA PEMESAN & CHECKOUT'}
@@ -275,122 +293,257 @@ export default function Step6Checkout() {
         </div>
       </div>
 
-      {/* Shopping Receipt Summary Card */}
-      <div className={`rounded-2xl border mb-6 overflow-hidden transition-all ${
-        isLight
-          ? 'border-slate-200 bg-[#fffdfa] shadow-lg text-slate-800'
-          : 'border-white/10 bg-[#16101e] shadow-xl text-zinc-100'
-      }`}>
-        {/* Receipt Header Banner */}
-        <div className="p-4 sm:p-5 border-b border-dashed border-current/20 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-primary/15 border border-primary/30 flex items-center justify-center text-primary shrink-0">
-              <Receipt size={18} />
-            </div>
+      {/* Modern Order & Billing Summary Card */}
+      <div
+        className={`rounded-2xl border p-4 sm:p-5 mb-6 transition-colors space-y-5 ${
+          isLight ? 'border-slate-200 bg-slate-50/80 text-slate-800' : 'border-white/10 bg-white/[0.025] text-zinc-100'
+        }`}
+      >
+        {/* Card Header */}
+        <div
+          className={`flex flex-wrap items-center justify-between gap-3 pb-3 border-b ${
+            isLight ? 'border-slate-200/80' : 'border-white/10'
+          }`}
+        >
+          <div className="flex items-center gap-2.5">
+            <span className="w-7 h-7 rounded-xl bg-primary/15 border border-primary/25 text-primary flex items-center justify-center shrink-0">
+              <ShoppingBag size={14} />
+            </span>
             <div>
-              <p className="text-[10px] uppercase font-bold tracking-widest text-primary">
-                {language === 'en' ? 'Shopping Receipt Summary' : 'Struk Ringkasan Belanja'}
+              <p className="text-primary text-[11px] tracking-[1.5px] uppercase font-bold leading-none">
+                {language === 'en' ? 'Order Summary' : 'Ringkasan Pesanan'}
               </p>
-              <h4 className="font-heading text-lg sm:text-xl tracking-wide uppercase leading-tight">
-                {td(selectedService?.name)} {config.shirtModel ? `• ${config.shirtModel}` : ''}
-              </h4>
+              <p className={`text-[11px] mt-0.5 ${isLight ? 'text-slate-500' : 'text-gray-400'}`}>
+                {language === 'en'
+                  ? 'Final production specs, print areas, and billing details'
+                  : 'Detail spesifikasi produksi, area cetak & total tagihan sebelum pembayaran'}
+              </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setShowReceiptModal(true)}
-            className="px-3.5 py-1.5 rounded-xl bg-primary/10 hover:bg-primary/20 border border-primary/25 text-primary text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
-          >
-            <Eye size={13} />
-            <span>{language === 'en' ? 'View Full Receipt' : 'Lihat Struk Lengkap'}</span>
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="text-[11px] font-semibold text-primary bg-primary/10 px-2.5 py-1 rounded-full border border-primary/20">
+              {td(selectedService?.name)}
+            </span>
+            <span
+              className={`text-[11px] font-mono font-bold px-2.5 py-1 rounded-full border ${
+                isLight ? 'bg-white border-slate-200 text-slate-700' : 'bg-white/5 border-white/10 text-white'
+              }`}
+            >
+              {totalQty} pcs
+            </span>
+          </div>
         </div>
 
-        {/* Receipt Body */}
-        <div className="p-4 sm:p-5 space-y-4">
-          {/* Specifications Chips */}
-          {cleanSpecs.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 pb-2 border-b border-current/10">
-              {cleanSpecs.map((spec, i) => (
-                <span
-                  key={i}
-                  className="text-[10px] font-medium px-2 py-0.5 rounded-md bg-current/5 border border-current/10 opacity-80"
-                >
-                  <strong className="opacity-60">{spec.label}:</strong> {spec.value}
-                </span>
-              ))}
-            </div>
-          )}
-
-          {/* Print Areas */}
-          {printAreas.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="text-[11px] font-bold opacity-60 uppercase">{language === 'en' ? 'Print Area:' : 'Area Sablon:'}</span>
-              {printAreas.map((area, idx) => (
-                <span
-                  key={idx}
-                  className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-primary/10 text-primary border border-primary/20 text-[11px] font-semibold"
-                >
-                  <span>Area {idx + 1}: {td(area.position)} ({area.printSize})</span>
-                </span>
-              ))}
-            </div>
-          )}
-
-          {/* Per-size Breakdown Rows */}
-          <div className="border-t border-dashed border-current/20 pt-2 font-mono text-xs">
-            <div className="grid grid-cols-12 opacity-60 text-[10px] font-bold uppercase pb-1 border-b border-current/10">
-              <span className="col-span-3">{language === 'en' ? 'Size' : 'Ukuran'}</span>
-              <span className="col-span-3 text-center">Qty</span>
-              <span className="col-span-3 text-right">{language === 'en' ? 'Price' : 'Harga'}</span>
-              <span className="col-span-3 text-right">Subtotal</span>
-            </div>
-            <div className="divide-y divide-current/5 py-1">
-              {breakdown.map(({ size, qty, unitPrice, subtotal: sizeSubtotal }) => (
-                <div key={size} className="grid grid-cols-12 py-1 items-center">
-                  <span className="col-span-3 font-bold">{size}</span>
-                  <span className="col-span-3 text-center opacity-80">{qty} pcs</span>
-                  <span className="col-span-3 text-right opacity-80 text-[11px]">{formatRupiah(unitPrice)}</span>
-                  <span className="col-span-3 text-right font-semibold">{formatRupiah(sizeSubtotal)}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Totals & DP */}
-          <div className="pt-2 border-t-2 border-dashed border-current/20 space-y-1.5 font-mono text-xs">
-            <div className="flex justify-between opacity-80">
-              <span>{language === 'en' ? `Subtotal (${totalQty} pcs):` : `Subtotal Produk (${totalQty} pcs):`}</span>
-              <span>{formatRupiah(subtotal)}</span>
-            </div>
-            {areaSurcharge > 0 && (
-              <div className="flex justify-between text-primary font-semibold">
-                <span>{language === 'en' ? 'Area 2 Surcharge:' : 'Surcharge Area Sablon 2:'}</span>
-                <span>+{formatRupiah(areaSurcharge * totalQty)}</span>
-              </div>
-            )}
-            <div className="flex justify-between opacity-80">
-              <span>{language === 'en' ? 'Shipping:' : 'Pengiriman:'}</span>
-              <span className="font-semibold">
-                {form.deliveryMethod === 'pickup'
-                  ? (language === 'en' ? 'Store Pickup (Rp 0)' : 'Ambil di Toko (Rp 0)')
-                  : (shipping > 0 ? formatRupiah(shipping) : (language === 'en' ? 'Calculated on invoice' : 'Kurir ke alamat'))}
+        {/* Shirt Model Showcase + Configuration Grid */}
+        <div className="flex flex-col sm:flex-row gap-3.5 items-stretch">
+          {config.shirtModelImage && (
+            <div
+              className={`flex sm:flex-col items-center sm:justify-center gap-3 sm:gap-2 p-3 rounded-xl border shrink-0 sm:w-32 ${
+                isLight ? 'bg-white border-slate-200' : 'bg-black/30 border-white/10'
+              }`}
+            >
+              <img
+                src={config.shirtModelImage}
+                alt={config.shirtModel || 'Model Kaos'}
+                className="w-14 h-14 sm:w-16 sm:h-16 rounded-lg object-cover border border-white/10 shrink-0"
+              />
+              <span
+                className={`text-[11px] font-semibold sm:text-center leading-tight line-clamp-2 ${
+                  isLight ? 'text-slate-700' : 'text-gray-200'
+                }`}
+              >
+                {config.shirtModel}
               </span>
             </div>
+          )}
 
-            <div className="pt-2 mt-2 border-t-2 border-current/25 flex flex-wrap justify-between items-center gap-2">
+          <div className="flex-1 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
+            {specCards.map((spec) => {
+              const iconName = SPEC_ICON_MAP[spec.key] || 'check-circle';
+              const swatchHex = spec.key === 'color' ? COLOR_SWATCH_MAP[config.color] : null;
+              return (
+                <div
+                  key={spec.key}
+                  className={`px-3 py-2.5 rounded-xl border flex flex-col justify-center min-w-0 ${
+                    isLight ? 'bg-white border-slate-200/90' : 'bg-black/25 border-white/10'
+                  }`}
+                >
+                  <div className="flex items-center gap-1.5 mb-1">
+                    <Icon name={iconName} size={11} className="text-primary shrink-0" />
+                    <span
+                      className={`text-[10px] uppercase tracking-wider font-semibold truncate ${
+                        isLight ? 'text-slate-500' : 'text-gray-400'
+                      }`}
+                    >
+                      {spec.label}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    {swatchHex && (
+                      <span
+                        className="w-3 h-3 rounded-full border border-white/30 shrink-0 shadow-sm"
+                        style={{ backgroundColor: swatchHex }}
+                      />
+                    )}
+                    <span
+                      className={`text-xs sm:text-[13px] font-bold truncate ${
+                        isLight ? 'text-slate-900' : 'text-white'
+                      }`}
+                    >
+                      {spec.value}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Print Areas + Billing Breakdown */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          {/* Print Areas List */}
+          {printAreas.length > 0 && (
+            <div className="lg:col-span-5 space-y-2.5">
+              <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-primary">
+                <Sparkles size={13} />
+                <span>{language === 'en' ? 'Print Areas & Designs' : 'Area Cetak & Desain'}</span>
+              </div>
+              <div className="space-y-2.5">
+                {printAreas.map((area, idx) => (
+                  <div
+                    key={idx}
+                    className={`flex items-center gap-3 p-3 rounded-xl border ${
+                      isLight ? 'bg-white border-slate-200/90' : 'bg-black/25 border-white/10'
+                    }`}
+                  >
+                    {area.design?.imageUrl ? (
+                      <div
+                        className={`relative w-12 h-12 rounded-lg border p-1 flex items-center justify-center shrink-0 overflow-hidden ${
+                          isLight ? 'border-slate-200 bg-slate-100' : 'border-white/10 bg-black/50'
+                        }`}
+                      >
+                        <img
+                          src={getImageUrl(area.design.imageUrl)}
+                          alt={language === 'en' ? `Design Area ${idx + 1}` : `Desain Area ${idx + 1}`}
+                          className="w-full h-full object-contain"
+                        />
+                        <span className="absolute top-0.5 left-0.5 w-4 h-4 rounded bg-primary text-white font-bold text-[9px] flex items-center justify-center">
+                          {idx + 1}
+                        </span>
+                      </div>
+                    ) : (
+                      <span className="w-8 h-8 rounded-lg bg-primary/20 text-primary font-bold text-xs flex items-center justify-center shrink-0">
+                        {idx + 1}
+                      </span>
+                    )}
+                    <div className="flex-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-primary">
+                          {language === 'en' ? `Area ${idx + 1}` : `Area ${idx + 1}`}
+                        </span>
+                        {idx === 1 && areaSurcharge > 0 && (
+                          <span className="text-[10px] font-bold text-primary bg-primary/10 px-1.5 py-0.5 rounded border border-primary/20">
+                            +{formatRupiah(areaSurcharge)}/pcs
+                          </span>
+                        )}
+                      </div>
+                      <p className={`text-xs font-bold truncate ${isLight ? 'text-slate-900' : 'text-white'}`}>
+                        {td(getPositionLabel(area.position))}
+                      </p>
+                      <p className={`text-[11px] font-mono truncate ${isLight ? 'text-slate-500' : 'text-zinc-400'}`}>
+                        {getSizeLabel(area.printSize)}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Clean Billing Table & Totals */}
+          <div className={`${printAreas.length > 0 ? 'lg:col-span-7' : 'lg:col-span-12'} space-y-3`}>
+            <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-primary">
+              <Calculator size={13} />
+              <span>{language === 'en' ? 'Billing Details' : 'Rincian Tagihan'}</span>
+            </div>
+
+            <div
+              className={`rounded-xl border overflow-hidden ${
+                isLight ? 'bg-white border-slate-200/90' : 'bg-black/25 border-white/10'
+              }`}
+            >
+              <table className="w-full text-xs">
+                <thead>
+                  <tr
+                    className={`border-b text-[10px] font-bold uppercase tracking-wider ${
+                      isLight ? 'border-slate-200 bg-slate-50 text-slate-500' : 'border-white/10 bg-white/[0.02] text-gray-400'
+                    }`}
+                  >
+                    <th className="text-left py-2 px-3">{language === 'en' ? 'Size' : 'Ukuran'}</th>
+                    <th className="text-center py-2 px-2">Qty</th>
+                    <th className="text-right py-2 px-2">{language === 'en' ? 'Unit Price' : 'Harga'}</th>
+                    <th className="text-right py-2 px-3">Subtotal</th>
+                  </tr>
+                </thead>
+                <tbody className={`divide-y ${isLight ? 'divide-slate-100' : 'divide-white/5'}`}>
+                  {breakdown.map(({ size, qty, unitPrice, subtotal: sizeSubtotal }) => (
+                    <tr key={size}>
+                      <td className="py-2 px-3 font-bold">
+                        <span className="inline-flex items-center justify-center px-2 py-0.5 rounded-md bg-primary/10 text-primary border border-primary/20 text-[11px]">
+                          {size}
+                        </span>
+                      </td>
+                      <td className="text-center py-2 px-2 font-mono opacity-85">{qty} pcs</td>
+                      <td className="text-right py-2 px-2 font-mono opacity-85">{formatRupiah(unitPrice)}</td>
+                      <td className="text-right py-2 px-3 font-mono font-semibold">{formatRupiah(sizeSubtotal)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+
+              <div
+                className={`px-3 py-2.5 border-t space-y-1.5 text-xs ${
+                  isLight ? 'border-slate-200 bg-slate-50/60' : 'border-white/10 bg-white/[0.02]'
+                }`}
+              >
+                <div className="flex justify-between opacity-85">
+                  <span>{language === 'en' ? `Product Subtotal (${totalQty} pcs)` : `Subtotal Produk (${totalQty} pcs)`}</span>
+                  <span className="font-mono font-semibold">{formatRupiah(subtotal)}</span>
+                </div>
+                {areaSurcharge > 0 && (
+                  <div className="flex justify-between text-primary font-semibold">
+                    <span>{language === 'en' ? 'Area 2 Surcharge' : 'Tambahan Area Sablon 2'}</span>
+                    <span className="font-mono">+{formatRupiah(areaSurcharge * totalQty)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between opacity-85">
+                  <span>{language === 'en' ? 'Shipping' : 'Pengiriman'}</span>
+                  <span className="font-semibold">
+                    {form.deliveryMethod === 'pickup'
+                      ? (language === 'en' ? 'Store Pickup (Rp 0)' : 'Ambil di Toko (Rp 0)')
+                      : (shipping > 0 ? formatRupiah(shipping) : (language === 'en' ? 'Calculated on invoice' : 'Kurir ke alamat'))}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div
+              className={`p-3.5 rounded-xl border flex flex-wrap justify-between items-center gap-3 ${
+                isLight ? 'bg-primary/5 border-primary/20' : 'bg-primary/10 border-primary/25'
+              }`}
+            >
               <div>
-                <span className="text-[10px] uppercase font-bold tracking-wider opacity-60 block">
+                <span className="text-[10px] uppercase font-bold tracking-wider text-primary block">
                   {language === 'en' ? 'Total Bill' : 'Total Tagihan'}
                 </span>
                 <span className="font-heading text-2xl tracking-wide text-primary">
                   {formatRupiah(total)}
                 </span>
               </div>
-              <div className="text-right p-2.5 rounded-xl bg-primary/10 border border-primary/25">
+              <div className="text-right px-3 py-2 rounded-xl bg-primary/15 border border-primary/30">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-primary block">
-                  {language === 'en' ? '50% Down Payment (DP):' : 'DP Minimum (50%):'}
+                  {language === 'en' ? '50% Down Payment (DP)' : 'DP Minimum (50%)'}
                 </span>
                 <span className="font-mono font-bold text-sm text-primary">
                   {formatRupiah(dp)}
@@ -404,30 +557,47 @@ export default function Step6Checkout() {
 
       {/* Profile Info & Contact */}
       <div className="space-y-5 mb-6">
-        <div className="flex items-center justify-between">
-          <label className="text-primary text-[12px] font-bold tracking-[1.5px] uppercase">
-            {language === 'en' ? 'Customer Contact Details' : 'Data Kontak Pemesan'}
-          </label>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <label className="text-primary text-[12px] font-bold tracking-[1.5px] uppercase">
+              {language === 'en' ? 'Customer Contact Details' : 'Data Kontak Pemesan'}
+            </label>
+            {isContactLocked && (
+              <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-zinc-400">
+                <Lock size={10} className="text-primary" />
+                {language === 'en' ? 'Synced with Account' : 'Terkunci dari Profil'}
+              </span>
+            )}
+          </div>
           <button
             type="button"
             onClick={() => setShowProfileModal(true)}
-            className="flex items-center gap-1.5 text-primary text-xs font-semibold hover:underline bg-primary/10 border border-primary/20 px-3 py-1 rounded-full transition-colors hover:bg-primary/20"
+            className="flex items-center gap-1.5 text-primary text-xs font-semibold bg-primary/10 border border-primary/20 px-3 py-1.5 rounded-full transition-colors hover:bg-primary/20 cursor-pointer"
           >
-            <Icon name="pencil" size={12} /> {language === 'en' ? 'Account Settings' : 'Pengaturan Akun'}
+            <Pencil size={12} /> {language === 'en' ? 'Account Settings' : 'Pengaturan Akun'}
           </button>
         </div>
 
-        <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-5 space-y-4">
+        <div className={`rounded-2xl border p-5 space-y-4 ${
+          isLight ? 'border-slate-200 bg-slate-50/70' : 'border-white/10 bg-white/[0.02]'
+        }`}>
           <div>
-            <label className="text-gray-300 text-xs font-semibold mb-1.5 block">
-              {language === 'en' ? 'Full Name' : 'Nama Lengkap'} <span className="text-pink-400">*</span>
-            </label>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className={`text-xs font-semibold block ${isLight ? 'text-slate-700' : 'text-gray-300'}`}>
+                {language === 'en' ? 'Full Name' : 'Nama Lengkap'} <span className="text-pink-400">*</span>
+              </label>
+              {isContactLocked && (
+                <Lock size={12} className="text-zinc-500 shrink-0" />
+              )}
+            </div>
             <input
               type="text"
               value={form.name}
-              onChange={(e) => handleChange('name', e.target.value)}
+              onChange={(e) => { if (!isContactLocked) handleChange('name', e.target.value); }}
+              disabled={isContactLocked}
+              readOnly={isContactLocked}
               placeholder={language === 'en' ? 'Enter your full name' : 'Masukkan nama lengkap Anda'}
-              className={inputClass('name')}
+              className={`${inputClass('name')} ${isContactLocked ? 'opacity-75 cursor-not-allowed select-none' : ''}`}
             />
             {errors.name && (
               <p className="text-pink-400 text-xs mt-1 font-medium flex items-center gap-1.5">
@@ -439,13 +609,19 @@ export default function Step6Checkout() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="text-gray-300 text-xs font-semibold mb-1.5 block">
-                {language === 'en' ? 'WhatsApp Number' : 'Nomor WhatsApp'} <span className="text-pink-400">*</span>
-              </label>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className={`text-xs font-semibold block ${isLight ? 'text-slate-700' : 'text-gray-300'}`}>
+                  {language === 'en' ? 'WhatsApp Number' : 'Nomor WhatsApp'} <span className="text-pink-400">*</span>
+                </label>
+                {isContactLocked && (
+                  <Lock size={12} className="text-zinc-500 shrink-0" />
+                )}
+              </div>
               <PhoneCountryInput
                 value={form.phone}
-                onChange={(val) => handleChange('phone', val)}
-                placeholder="81234567890"
+                onChange={(val) => { if (!isContactLocked) handleChange('phone', val); }}
+                disabled={isContactLocked}
+                placeholder={isContactLocked ? (language === 'en' ? 'Not set in profile yet' : 'Belum diisi di profil') : '81234567890'}
                 id="checkout-phone"
                 required
                 className={errors.phone ? 'ring-1 ring-pink-500 rounded-2xl' : ''}
@@ -458,18 +634,45 @@ export default function Step6Checkout() {
               )}
             </div>
             <div>
-              <label className="text-gray-300 text-xs font-semibold mb-1.5 block">
-                {language === 'en' ? 'Email (Optional)' : 'Email (Opsional)'}
-              </label>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className={`text-xs font-semibold block ${isLight ? 'text-slate-700' : 'text-gray-300'}`}>
+                  {language === 'en' ? 'Email (Optional)' : 'Email (Opsional)'}
+                </label>
+                {isContactLocked && (
+                  <Lock size={12} className="text-zinc-500 shrink-0" />
+                )}
+              </div>
               <input
                 type="email"
                 value={form.email}
-                onChange={(e) => handleChange('email', e.target.value)}
+                onChange={(e) => { if (!isContactLocked) handleChange('email', e.target.value); }}
+                disabled={isContactLocked}
+                readOnly={isContactLocked}
                 placeholder="email@domain.com"
-                className={inputClass('email')}
+                className={`${inputClass('email')} ${isContactLocked ? 'opacity-75 cursor-not-allowed select-none' : ''}`}
               />
             </div>
           </div>
+
+          {isContactLocked && (
+            <div className={`pt-2 border-t flex flex-wrap items-center justify-between gap-2 text-[11px] ${
+              isLight ? 'border-slate-200 text-slate-500' : 'border-white/10 text-zinc-400'
+            }`}>
+              <span className="flex items-center gap-1.5">
+                <Lock size={12} className="text-primary shrink-0" />
+                {language === 'en'
+                  ? 'Contact details follow your account profile and cannot be edited directly here.'
+                  : 'Data kontak mengikuti profil akun dan tidak dapat diubah langsung di sini.'}
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowProfileModal(true)}
+                className="text-primary font-semibold hover:underline cursor-pointer"
+              >
+                {language === 'en' ? 'Edit in Account Settings →' : 'Ubah di Pengaturan Akun →'}
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Metode Pengiriman */}
@@ -675,17 +878,6 @@ export default function Step6Checkout() {
 
       {/* Profile Modal */}
       <CustomerProfileModal isOpen={showProfileModal} onClose={() => setShowProfileModal(false)} />
-
-      {/* Full Shopping Receipt Modal */}
-      {showReceiptModal && (
-        <OrderReceipt
-          mode="modal"
-          isEstimate={true}
-          orderDraft={orderStore}
-          language={language}
-          onClose={() => setShowReceiptModal(false)}
-        />
-      )}
     </div>
   );
 }

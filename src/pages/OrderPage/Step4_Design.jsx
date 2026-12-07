@@ -142,6 +142,7 @@ export default function Step4Design() {
 
   // DTF/DTG support full-color output, so color/gradient warnings are hidden.
   const isFullColorSablon = /dtf|dtg/i.test((config?.sablonType || '').toLowerCase());
+  const isPlastisolSablon = /plastisol/i.test((config?.sablonType || '').toLowerCase());
 
   const [activeTab, setActiveTab] = useState('upload');
   const [selectedAreaIndex, setSelectedAreaIndex] = useState(0);
@@ -567,9 +568,9 @@ export default function Step4Design() {
       <div className="flex flex-wrap items-center justify-between gap-2 mb-5 sm:mb-6 pb-3.5 sm:pb-4 border-b border-white/10">
         <div>
           <span className="text-[10px] font-bold tracking-[2px] uppercase text-primary bg-primary/10 px-2.5 py-1 rounded-full border border-primary/20">
-            {language === 'en' ? 'Step 4 of 6' : 'Langkah 4 dari 6'}
+            {language === 'en' ? 'Step 3 of 5' : 'Langkah 3 dari 5'}
           </span>
-          <h2 className="font-heading text-xl sm:text-3xl text-white tracking-[1.5px] mt-1.5 sm:mt-2">
+          <h2 className="font-heading text-lg sm:text-2xl text-white tracking-[1.5px] mt-1.5 sm:mt-2">
             {language === 'en' ? 'DESIGN & MOCKUP' : 'DESAIN & MOCKUP'}
           </h2>
         </div>
@@ -652,6 +653,21 @@ export default function Step4Design() {
               </span>
             )}
           </div>
+
+          {/* Plastisol Max 2 Colors Notice */}
+          {isPlastisolSablon && (
+            <div className="p-3.5 sm:p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-start gap-3">
+              <Info size={18} className="text-amber-400 shrink-0 mt-0.5" />
+              <div className="text-xs sm:text-[13px] text-amber-200/90 leading-relaxed">
+                <span className="font-bold text-amber-300">
+                  {language === 'en' ? 'Plastisol Print Notice:' : 'Catatan Sablon Plastisol:'}
+                </span>{' '}
+                {language === 'en'
+                  ? 'Uploaded design artwork can contain a maximum of 2 colors only (solid colors without gradients).'
+                  : 'Untuk model sablon Plastisol, gambar desain yang diupload maksimal hanya 2 warna saja (warna solid tanpa gradasi).'}
+              </div>
+            </div>
+          )}
 
           {/* Print Areas Upload Cards */}
           <div className={`grid gap-5 ${printAreas.length > 1 ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1'}`}>
@@ -789,7 +805,7 @@ export default function Step4Design() {
             {/* Collapsible Guidelines Content */}
             {showGuidelines && (
               <div className="px-3.5 sm:px-4 pb-3.5 sm:pb-4 pt-1 border-t border-white/5">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3 text-xs text-zinc-300">
+                <div className={`grid grid-cols-1 sm:grid-cols-2 ${isFullColorSablon ? 'lg:grid-cols-3' : 'lg:grid-cols-4'} gap-2.5 sm:gap-3 text-xs text-zinc-300`}>
                   <div className="bg-black/40 p-3 rounded-xl border border-white/5 flex flex-col gap-1">
                     <span className="font-semibold text-emerald-400 text-xs sm:text-[13px] inline-flex items-center gap-1.5">
                       <Sparkles size={14} className="text-emerald-400 shrink-0" />
@@ -823,17 +839,19 @@ export default function Step4Design() {
                         : 'Mendukung PNG, JPG, WebP, dan foto Apple HEIC. Ukuran maksimal 10MB.'}
                     </p>
                   </div>
-                  <div className="bg-black/40 p-3 rounded-xl border border-white/5 flex flex-col gap-1">
-                    <span className="font-semibold text-amber-400 text-xs sm:text-[13px] inline-flex items-center gap-1.5">
-                      <Palette size={14} className="text-amber-400 shrink-0" />
-                      {language === 'en' ? 'Print Method' : 'Kesesuaian Sablon'}
-                    </span>
-                    <p className="text-[11px] sm:text-xs text-zinc-400 leading-relaxed">
-                      {isFullColorSablon
-                        ? (language === 'en' ? 'DTF/DTG supports unlimited colors, photo gradients, and shading.' : 'DTF/DTG mendukung full color, gradasi foto, dan warna bebas.')
-                        : (language === 'en' ? 'Manual screen print recommends solid flat colors (max 4 colors).' : 'Sablon manual disarankan warna solid tanpa gradasi halus (maks. 4 warna).')}
-                    </p>
-                  </div>
+                  {!isFullColorSablon && (
+                    <div className="bg-black/40 p-3 rounded-xl border border-white/5 flex flex-col gap-1">
+                      <span className="font-semibold text-amber-400 text-xs sm:text-[13px] inline-flex items-center gap-1.5">
+                        <Palette size={14} className="text-amber-400 shrink-0" />
+                        {language === 'en' ? 'Print Method' : 'Kesesuaian Sablon'}
+                      </span>
+                      <p className="text-[11px] sm:text-xs text-zinc-400 leading-relaxed">
+                        {language === 'en'
+                          ? 'Plastisol print: design artwork is limited to max 2 solid colors only (no gradients).'
+                          : 'Sablon Plastisol: Gambar desain maksimal hanya 2 warna saja (warna solid tanpa gradasi).'}
+                      </p>
+                    </div>
+                  )}
                 </div>
               </div>
             )}

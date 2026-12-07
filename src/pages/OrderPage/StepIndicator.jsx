@@ -10,16 +10,17 @@ export default function StepIndicator() {
   const isEn = language === 'en';
   const isLight = theme === 'light';
 
+  const effectiveStep = Math.max(2, Math.min(currentStep || 2, 6));
+
   const steps = [
-    { num: 1, label: t('order.step1', 'Layanan') },
-    { num: 2, label: t('order.step2', 'Konfigurasi') },
-    { num: 3, label: t('order.step3', 'Jumlah') },
-    { num: 4, label: t('order.step4', 'Desain') },
-    { num: 5, label: t('order.step5', 'Harga') },
-    { num: 6, label: t('order.step6', 'Checkout') },
+    { num: 2, displayNum: 1, label: t('order.step2', 'Konfigurasi') },
+    { num: 3, displayNum: 2, label: t('order.step3', 'Jumlah') },
+    { num: 4, displayNum: 3, label: t('order.step4', 'Desain') },
+    { num: 5, displayNum: 4, label: t('order.step5', 'Harga') },
+    { num: 6, displayNum: 5, label: t('order.step6', 'Checkout') },
   ];
 
-  const canGoBack = (stepNum) => stepNum < currentStep && selectedService;
+  const canGoBack = (stepNum) => stepNum < effectiveStep && selectedService;
 
   const handleStepClick = (stepNum) => {
     if (canGoBack(stepNum)) setStep(stepNum);
@@ -33,15 +34,15 @@ export default function StepIndicator() {
           : 'bg-white/[0.03] border-white/10 shadow-2xl'
       }`}
       role="progressbar"
-      aria-valuenow={currentStep}
+      aria-valuenow={effectiveStep - 1}
       aria-valuemin={1}
-      aria-valuemax={6}
+      aria-valuemax={5}
     >
       {/* Desktop Stepper */}
       <div className="hidden sm:flex items-start justify-between w-full">
         {steps.map((step, index) => {
-          const isCompleted = currentStep > step.num;
-          const isCurrent = currentStep === step.num;
+          const isCompleted = effectiveStep > step.num;
+          const isCurrent = effectiveStep === step.num;
           const isClickable = canGoBack(step.num);
           const isLast = index === steps.length - 1;
 
@@ -91,7 +92,7 @@ export default function StepIndicator() {
                   {isCompleted ? (
                     <Check className="w-5 h-5 text-white stroke-[2.5]" />
                   ) : (
-                    <span className="font-heading text-sm sm:text-base">{step.num}</span>
+                    <span className="font-heading text-sm sm:text-base">{step.displayNum}</span>
                   )}
                 </div>
                 <span
@@ -115,27 +116,27 @@ export default function StepIndicator() {
       <div className="sm:hidden space-y-2.5">
         <div className="flex items-center justify-between">
           <span className={`font-heading text-lg tracking-wide ${isLight ? 'text-slate-900' : 'text-white'}`}>
-            {isEn ? `STEP ${currentStep} OF ${steps.length}` : `LANGKAH ${currentStep} DARI ${steps.length}`}
+            {isEn ? `STEP ${effectiveStep - 1} OF ${steps.length}` : `LANGKAH ${effectiveStep - 1} DARI ${steps.length}`}
           </span>
           <span className={`text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${
             isLight ? 'bg-primary/10 text-primary border-primary/20' : 'bg-primary/15 text-primary border-primary/30'
           }`}>
-            {steps[currentStep - 1]?.label}
+            {steps.find((s) => s.num === effectiveStep)?.label}
           </span>
         </div>
 
         <div className={`w-full h-1.5 rounded-full overflow-hidden ${isLight ? 'bg-slate-200' : 'bg-white/10'}`}>
           <div
             className="h-full bg-gradient-to-r from-primary to-[#ff60a8] rounded-full transition-all duration-500 ease-out shadow-sm"
-            style={{ width: `${(currentStep / steps.length) * 100}%` }}
+            style={{ width: `${((effectiveStep - 1) / steps.length) * 100}%` }}
           />
         </div>
 
         {/* Touch-Friendly Step Buttons with numbers on mobile */}
         <div className="flex items-center justify-between pt-0.5 -mx-1">
           {steps.map((step) => {
-            const isCompleted = currentStep > step.num;
-            const isCurrent = currentStep === step.num;
+            const isCompleted = effectiveStep > step.num;
+            const isCurrent = effectiveStep === step.num;
             const isClickable = canGoBack(step.num);
             return (
               <button
@@ -146,7 +147,7 @@ export default function StepIndicator() {
                 className={`min-w-[40px] min-h-[40px] flex items-center justify-center p-1 rounded-xl transition-all ${
                   isClickable ? 'cursor-pointer active:scale-90' : 'cursor-default'
                 }`}
-                aria-label={isEn ? `Step ${step.num}: ${step.label}` : `Langkah ${step.num}: ${step.label}`}
+                aria-label={isEn ? `Step ${step.displayNum}: ${step.label}` : `Langkah ${step.displayNum}: ${step.label}`}
                 aria-current={isCurrent ? 'step' : undefined}
               >
                 <div
@@ -160,7 +161,7 @@ export default function StepIndicator() {
                       : 'w-5 h-5 bg-white/10 text-zinc-400 text-[10px]'
                   }`}
                 >
-                  {isCompleted ? <Check className="w-3.5 h-3.5 stroke-[3]" /> : step.num}
+                  {isCompleted ? <Check className="w-3.5 h-3.5 stroke-[3]" /> : step.displayNum}
                 </div>
               </button>
             );

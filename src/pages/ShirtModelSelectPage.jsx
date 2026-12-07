@@ -8,11 +8,9 @@ import Navbar from '../components/common/Navbar';
 import Footer from '../components/common/Footer';
 import ScrollToTop from '../components/common/ScrollToTop';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
-import Icon from '../components/ui/Icon';
 import ScrollReveal from '../components/ui/ScrollReveal';
 import { formatRupiah } from '../utils/formatRupiah';
-import { getWhatsAppUrl } from '../constants/whatsapp';
-import { ArrowLeft, ArrowRight, Check, Sparkles, Shirt, ShieldCheck, Zap } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, ChevronDown, Shirt } from 'lucide-react';
 
 const FALLBACK_MODELS = [
   {
@@ -78,12 +76,21 @@ export default function ShirtModelSelectPage() {
   const isLight = theme === 'light';
   const navigate = useNavigate();
 
-  const { selectService, setStep, setConfig } = useOrderStore();
+  const { selectService, setStep, setConfig, resetForm } = useOrderStore();
 
   const [loading, setLoading] = useState(true);
   const [kaosService, setKaosService] = useState(null);
   const [shirtModels, setShirtModels] = useState(FALLBACK_MODELS);
   const [selectedModelId, setSelectedModelId] = useState('short_sleeve');
+  const [expandedModels, setExpandedModels] = useState({});
+
+  const toggleExpandModel = (e, modelId) => {
+    e.stopPropagation();
+    setExpandedModels((prev) => ({
+      ...prev,
+      [modelId]: !prev[modelId],
+    }));
+  };
 
   useEffect(() => {
     let isMounted = true;
@@ -98,36 +105,25 @@ export default function ShirtModelSelectPage() {
           setKaosService(foundService);
         }
 
-        // 2. Fetch products under category "kaos"
-        const prodRes = await api.get('/products?category_id=1');
-        const dbProducts = prodRes.data?.products?.data || prodRes.data?.products || [];
-
-        if (isMounted && dbProducts.length > 0) {
-          const merged = FALLBACK_MODELS.map((fallback) => {
-            const matchedDb = dbProducts.find((p) => {
-              const nameLower = (p.name || '').toLowerCase();
-              if (fallback.id === 'short_sleeve') {
-                return nameLower.includes('pendek') || nameLower.includes('short');
-              } else {
-                return nameLower.includes('panjang') || nameLower.includes('long');
-              }
-            });
-
-            if (!matchedDb) return fallback;
-
-            const primaryImg = matchedDb.images?.[0]?.image_url || fallback.image;
+        // 2. Use authoritative shirt_models from service options_config when available
+        const serviceModels = foundService?.options_config?.shirt_models;
+        if (isMounted && Array.isArray(serviceModels) && serviceModels.length > 0) {
+          const mergedFromService = FALLBACK_MODELS.map((fallback) => {
+            const matched = serviceModels.find((m) => m.id === fallback.id);
+            if (!matched) return fallback;
             return {
               ...fallback,
-              product_id: matchedDb.id,
-              name: matchedDb.name || fallback.name,
-              description: matchedDb.description || fallback.description,
-              base_price: parseFloat(matchedDb.base_price) || fallback.base_price,
-              image: primaryImg,
-              is_active: matchedDb.is_active !== undefined ? matchedDb.is_active : true,
+              product_id: matched.product_id || fallback.product_id,
+              name: matched.name || fallback.name,
+              name_en: matched.name_en || fallback.name_en,
+              description: matched.description || fallback.description,
+              base_price: parseFloat(matched.base_price) || fallback.base_price,
+              surcharge: matched.surcharge !== undefined ? Number(matched.surcharge) : fallback.surcharge,
+              image: matched.image || fallback.image,
+              is_active: matched.is_active !== undefined ? matched.is_active : true,
             };
           });
-
-          setShirtModels(merged);
+          setShirtModels(mergedFromService);
         }
       } catch (err) {
         console.error('Failed to load shirt models from API, using defaults:', err);
@@ -146,12 +142,15 @@ export default function ShirtModelSelectPage() {
   const handleChooseModel = (model) => {
     setSelectedModelId(model.id);
 
+    // Reset previous draft so configuration fields start cleanly
+    resetForm();
+
     // Make sure service is selected
     if (kaosService) {
       selectService(kaosService);
     }
 
-    // Set configuration in order store
+    // Set selected model without pre-filling fabric material or print options
     setConfig({
       shirtModel: model.name,
       shirtModelId: model.id,
@@ -159,8 +158,6 @@ export default function ShirtModelSelectPage() {
       shirtModelImage: model.image,
       shirtModelSurcharge: model.surcharge || 0,
       shirtModelBasePrice: model.base_price,
-      // Default material if not set
-      material: 'Cotton Combed 30s',
     });
 
     setStep(2);
@@ -210,7 +207,7 @@ export default function ShirtModelSelectPage() {
                 <span>{isEn ? 'Step 1: Choose Shirt Model' : 'Langkah 1: Pilih Model Kaos'}</span>
               </div>
 
-              <h1 className="font-heading text-3xl sm:text-4xl lg:text-5xl tracking-wide">
+              <h1 className="font-heading text-2xl sm:text-3xl lg:text-[34px] tracking-wide">
                 {isEn ? 'CHOOSE YOUR' : 'PILIH MODEL'} <span className="text-gradient">{isEn ? 'SHIRT MODEL' : 'KAOS'}</span>
               </h1>
               <div className="w-20 h-1 bg-gradient-to-r from-primary to-purple-500 rounded-full mx-auto my-3" />
@@ -228,9 +225,10 @@ export default function ShirtModelSelectPage() {
               <LoadingSpinner size="lg" />
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6 max-w-4xl mx-auto">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6 max-w-4xl mx-auto items-start">
               {shirtModels.map((model, index) => {
                 const isSelected = selectedModelId === model.id;
+                const isExpanded = !!expandedModels[model.id];
 
                 return (
                   <ScrollReveal key={model.id} direction="up" delay={index * 120}>
@@ -285,7 +283,7 @@ export default function ShirtModelSelectPage() {
                       {/* Content Section (Compact Padding & Typography) */}
                       <div className="p-4 sm:p-5 flex flex-col justify-between flex-1">
                         <div>
-                          <div className="flex items-baseline justify-between gap-2 mb-1.5">
+                          <div className="flex items-baseline justify-between gap-2 mb-2.5">
                             <h2
                               className={`font-heading text-lg sm:text-xl tracking-wide group-hover:text-primary transition-colors ${
                                 isLight ? 'text-slate-900' : 'text-white'
@@ -295,30 +293,57 @@ export default function ShirtModelSelectPage() {
                             </h2>
                           </div>
 
-                          <p
-                            className={`text-[11px] sm:text-xs leading-relaxed mb-3.5 ${
-                              isLight ? 'text-slate-600' : 'text-zinc-300/80'
+                          {/* Dropdown Toggle for Description & Key Specs */}
+                          <button
+                            type="button"
+                            onClick={(e) => toggleExpandModel(e, model.id)}
+                            aria-expanded={isExpanded}
+                            className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer mb-3.5 ${
+                              isExpanded
+                                ? 'bg-primary/15 border-primary/35 text-primary'
+                                : isLight
+                                ? 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
+                                : 'bg-white/[0.03] hover:bg-white/[0.06] border-white/10 hover:border-primary/30 text-white/80 hover:text-white'
                             }`}
                           >
-                            {isEn ? model.description_en : model.description}
-                          </p>
+                            <span>
+                              {isExpanded
+                                ? (isEn ? 'Hide Explanation & Specs' : 'Sembunyikan Penjelasan')
+                                : (isEn ? 'View Explanation & Specs' : 'Lihat Penjelasan & Spesifikasi')}
+                            </span>
+                            <ChevronDown
+                              className={`w-4 h-4 text-primary transition-transform duration-300 ${isExpanded ? 'rotate-180' : ''}`}
+                            />
+                          </button>
 
-                          {/* Key Specs */}
-                          <div
-                            className={`rounded-xl p-3 mb-3.5 border space-y-1.5 ${
-                              isLight ? 'bg-slate-50 border-slate-200' : 'bg-black/40 border-white/5'
-                            }`}
-                          >
-                            <p className="text-[9px] font-bold tracking-[1.5px] uppercase text-primary mb-1.5">
-                              {isEn ? 'Key Specifications' : 'Spesifikasi Unggulan'}
-                            </p>
-                            {(isEn ? model.features_en : model.features).map((feat, i) => (
-                              <div key={i} className="flex items-start gap-1.5 text-[11px]">
-                                <Check className="w-3.5 h-3.5 text-primary shrink-0 mt-0.5" />
-                                <span className={isLight ? 'text-slate-700' : 'text-zinc-300'}>{feat}</span>
+                          {isExpanded && (
+                            <div className="animate-fade-in">
+                              <p
+                                className={`text-[11px] sm:text-xs leading-relaxed mb-3.5 ${
+                                  isLight ? 'text-slate-600' : 'text-zinc-300/80'
+                                }`}
+                              >
+                                {isEn ? model.description_en : model.description}
+                              </p>
+
+                              {/* Key Specs */}
+                              <div
+                                className={`rounded-xl p-3 mb-3.5 border space-y-1.5 ${
+                                  isLight ? 'bg-slate-50 border-slate-200' : 'bg-black/40 border-white/5'
+                                }`}
+                              >
+                                <p className="text-[9px] font-bold tracking-[1.5px] uppercase text-primary mb-1.5">
+                                  {isEn ? 'Key Specifications' : 'Spesifikasi Unggulan'}
+                                </p>
+                                {(isEn ? model.features_en : model.features).map((feat, i) => (
+                                  <div key={i} className="flex items-start gap-1.5 text-[11px]">
+                                    <Check className="w-3.5 h-3.5 text-primary shrink-0 mt-0.5" />
+                                    <span className={isLight ? 'text-slate-700' : 'text-zinc-300'}>{feat}</span>
+                                  </div>
+                                ))}
                               </div>
-                            ))}
-                          </div>
+                            </div>
+                          )}
                         </div>
 
                         {/* Price & CTA Action */}
@@ -354,85 +379,6 @@ export default function ShirtModelSelectPage() {
               })}
             </div>
           )}
-
-          {/* Service Guarantee Badges */}
-          <ScrollReveal direction="blur" delay={200}>
-            <div className="mt-12 sm:mt-16 grid grid-cols-1 sm:grid-cols-3 gap-4 text-center">
-              <div
-                className={`p-4 rounded-2xl border ${
-                  isLight ? 'bg-white border-slate-200' : 'bg-white/[0.02] border-white/5'
-                }`}
-              >
-                <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center mx-auto mb-2.5">
-                  <ShieldCheck className="w-5 h-5" />
-                </div>
-                <h4 className="text-sm font-bold text-white mb-1">
-                  {isEn ? '100% Cotton Combed' : '100% Cotton Combed Asli'}
-                </h4>
-                <p className="text-xs text-zinc-400">
-                  {isEn ? 'Soft, cool & comfortable for tropical climate' : 'Kain lembut, adem menyerap keringat dan tidak kaku'}
-                </p>
-              </div>
-
-              <div
-                className={`p-4 rounded-2xl border ${
-                  isLight ? 'bg-white border-slate-200' : 'bg-white/[0.02] border-white/5'
-                }`}
-              >
-                <div className="w-10 h-10 rounded-xl bg-purple-500/10 text-purple-400 flex items-center justify-center mx-auto mb-2.5">
-                  <Zap className="w-5 h-5" />
-                </div>
-                <h4 className="text-sm font-bold text-white mb-1">
-                  {isEn ? 'DTF & Plastisol HD' : 'Sablon Beresolusi Tinggi'}
-                </h4>
-                <p className="text-xs text-zinc-400">
-                  {isEn ? 'Sharp colors, flexible and durable wash after wash' : 'Warna tajam, lentur, tidak retak & tahan cuci'}
-                </p>
-              </div>
-
-              <div
-                className={`p-4 rounded-2xl border ${
-                  isLight ? 'bg-white border-slate-200' : 'bg-white/[0.02] border-white/5'
-                }`}
-              >
-                <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center mx-auto mb-2.5">
-                  <Sparkles className="w-5 h-5" />
-                </div>
-                <h4 className="text-sm font-bold text-white mb-1">
-                  {isEn ? 'No Minimum Order' : 'Bisa Satuan & Lusinan'}
-                </h4>
-                <p className="text-xs text-zinc-400">
-                  {isEn ? 'Flexible pricing from 1 pcs up to bulk orders' : 'Pesan 1 pcs tetap dilayani, harga grosir bertingkat'}
-                </p>
-              </div>
-            </div>
-          </ScrollReveal>
-
-          {/* WhatsApp Direct Help Banner */}
-          <ScrollReveal direction="blur" delay={300}>
-            <div className="mt-12 rounded-3xl border border-white/10 bg-gradient-to-r from-white/[0.03] via-primary/[0.05] to-white/[0.03] p-6 sm:p-8 text-center backdrop-blur-xl relative overflow-hidden flex flex-col sm:flex-row items-center justify-between gap-6">
-              <div className="text-left">
-                <h3 className="font-heading text-xl sm:text-2xl text-white tracking-wide mb-1">
-                  {isEn ? 'Need Assistance Choosing A Model?' : 'Butuh Bantuan Memilih Model Kaos?'}
-                </h3>
-                <p className="text-white/60 text-xs sm:text-sm max-w-lg leading-relaxed">
-                  {isEn
-                    ? 'Our customer service team is ready to recommend the best cut and fabric thickness for your event or clothing line.'
-                    : 'Tim kami siap merekomendasikan model kaos dan ketebalan kain yang paling pas untuk event, komunitas, atau brand distro Anda.'}
-                </p>
-              </div>
-              <a
-                target="_blank"
-                rel="noopener noreferrer"
-                href={getWhatsAppUrl('order')}
-                className="inline-flex items-center gap-2 px-6 py-3 rounded-full font-bold text-xs uppercase tracking-wider text-white shadow-xl shadow-green-500/25 transition-all hover:scale-105 active:scale-95 shrink-0"
-                style={{ background: 'linear-gradient(135deg, #25D366 0%, #128C7E 100%)' }}
-              >
-                <Icon name="message-circle" size={16} />
-                <span>{isEn ? 'Chat via WhatsApp' : 'Konsultasi via WhatsApp'}</span>
-              </a>
-            </div>
-          </ScrollReveal>
 
         </div>
       </main>

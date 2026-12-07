@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
-import { ChevronLeft, ChevronRight, Star, Quote, CheckCircle2, Sparkles, ShieldCheck } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Star, Quote, CheckCircle2, ShieldCheck } from 'lucide-react';
 import ScrollReveal from '../ui/ScrollReveal';
 import OptimizedImage from '../ui/OptimizedImage';
 
@@ -122,13 +122,12 @@ function TestimonialCard({ item }) {
           </div>
 
           <div className="min-w-0">
-            <h4 className="font-heading font-bold text-[14px] text-white tracking-wide truncate group-hover:text-primary transition-colors">
+            <p className="font-sans font-normal text-[13.5px] text-white truncate group-hover:text-primary transition-colors">
               {item.customer_name}
-            </h4>
-            <div className="flex items-center gap-1 text-[11px] text-zinc-400 truncate">
-              <Sparkles size={10} className="text-primary shrink-0" />
-              <span>Pelanggan Sablon</span>
-            </div>
+            </p>
+            <p className="text-[11px] text-zinc-400 truncate">
+              Pelanggan Sablon
+            </p>
           </div>
         </div>
 

@@ -9,6 +9,7 @@ const IGNORED_CONFIG_KEYS = new Set([
   'shirtModelImage',
   'shirtModelSurcharge',
   'shirtModelProductId',
+  'shirtModelBasePrice',
   'shirtModelPrice',
   'size',
   'quantity',
@@ -26,6 +27,38 @@ const CONFIG_KEY_LABELS = {
   purchaseMethod: { id: 'Paket Pemesanan', en: 'Order Package' },
   sizeCategory: { id: 'Kategori Ukuran', en: 'Size Category' },
   packageType: { id: 'Tipe Paket', en: 'Package Type' },
+  areaCount: { id: 'Jumlah Area Cetak', en: 'Print Areas' },
+};
+
+export const SPEC_ICON_MAP = {
+  shirtModel: 'shirt',
+  material: 'layers',
+  sablonType: 'zap',
+  color: 'palette',
+  purchaseMethod: 'package',
+  sizeCategory: 'users',
+  packageType: 'tag',
+  areaCount: 'check-circle',
+  totalQuantity: 'hash',
+};
+
+export const COLOR_SWATCH_MAP = {
+  Hitam: '#111111',
+  Putih: '#FFFFFF',
+  'Abu-abu': '#9CA3AF',
+  Navy: '#172554',
+  Merah: '#DC2626',
+  Maroon: '#7F1D1D',
+  'Biru Royal': '#2563EB',
+  'Biru Muda': '#60A5FA',
+  'Hijau Army': '#3F6212',
+  'Hijau Botol': '#166534',
+  Kuning: '#EAB308',
+  Orange: '#F97316',
+  Cream: '#FEF3C7',
+  Coklat: '#78350F',
+  Ungu: '#7C3AED',
+  Pink: '#EC4899',
 };
 
 /**
@@ -49,6 +82,16 @@ export function getCleanConfigItems(config = {}, language = 'id', td = (v) => v)
       return;
     }
 
+    let displayVal = stringVal;
+    if (key === 'sizeCategory') {
+      if (stringVal === 'anak') displayVal = language === 'en' ? 'Kids Only' : 'Anak-anak';
+      else if (stringVal === 'dewasa') displayVal = language === 'en' ? 'Adult Only' : 'Dewasa';
+      else displayVal = language === 'en' ? 'Adult & Kids' : 'Dewasa & Anak';
+    } else if (key === 'areaCount') {
+      const count = Number(stringVal) || 1;
+      displayVal = language === 'en' ? `${count} ${count > 1 ? 'Areas' : 'Area'}` : `${count} Area`;
+    }
+
     const labelObj = CONFIG_KEY_LABELS[key];
     const label = labelObj
       ? (language === 'en' ? labelObj.en : labelObj.id)
@@ -57,7 +100,7 @@ export function getCleanConfigItems(config = {}, language = 'id', td = (v) => v)
     items.push({
       key,
       label,
-      value: td(stringVal),
+      value: td(displayVal),
     });
   });
 
@@ -178,4 +221,45 @@ export function generateReceiptPlainText({
   lines.push('=========================================');
 
   return lines.join('\n');
+}
+
+/**
+ * Struk is available once DP or Full payment has been verified by admin.
+ */
+export function canViewStruk(order, payments = null) {
+  if (!order || order.status === 'cancelled') return false;
+  const payStatus = (order.payment_status || '').toLowerCase();
+  if (payStatus === 'dp' || payStatus === 'paid' || payStatus === 'verified') {
+    return true;
+  }
+  const list = Array.isArray(payments) && payments.length > 0 ? payments : (order.payments || []);
+  return list.some((p) => ['dp', 'paid', 'verified'].includes((p.payment_status || '').toLowerCase()));
+}
+
+/**
+ * Official Kwitansi is strictly available once ALL payments are fully settled (Lunas).
+ */
+export function canViewKwitansi(order, payments = null) {
+  if (!order || order.status === 'cancelled') return false;
+  const payStatus = (order.payment_status || '').toLowerCase();
+  const totalPrice = Number(order.total_price || 0);
+  const paidAmount = Number(order.paid_amount || 0);
+  const remaining = order.remaining_amount !== undefined
+    ? Number(order.remaining_amount)
+    : Math.max(totalPrice - paidAmount, 0);
+
+  if (payStatus === 'paid' && remaining <= 0) {
+    return true;
+  }
+  if (paidAmount > 0 && totalPrice > 0 && remaining <= 0) {
+    return true;
+  }
+
+  const list = Array.isArray(payments) && payments.length > 0 ? payments : (order.payments || []);
+  const hasVerifiedFull = list.some(
+    (p) =>
+      ['paid', 'verified'].includes((p.payment_status || '').toLowerCase()) &&
+      ['full', 'pelunasan'].includes((p.payment_type || '').toLowerCase())
+  );
+  return hasVerifiedFull && remaining <= 0;
 }

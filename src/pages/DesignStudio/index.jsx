@@ -1,5 +1,6 @@
 import { useState, lazy, Suspense, useEffect } from 'react';
 import Navbar from '../../components/common/Navbar';
+import PageHero from '../../components/common/PageHero';
 import Footer from '../../components/common/Footer';
 import ScrollToTop from '../../components/common/ScrollToTop';
 import ScrollReveal from '../../components/ui/ScrollReveal';
@@ -7,6 +8,7 @@ import Icon from '../../components/ui/Icon';
 import AIGenerateTab from './AIGenerateTab';
 import MockupEditorTab from './MockupEditorTab';
 import { useAuthStore } from '../../store/authStore';
+import { useLanguageStore } from '../../store/languageStore';
 
 const ARTryOnTab = lazy(() => import('./ARTryOnTab'));
 
@@ -30,6 +32,8 @@ function readPersistedState(userId) {
 export default function DesignStudioPage() {
   const user = useAuthStore((s) => s.user);
   const userId = user?.id ?? null;
+  const { language } = useLanguageStore();
+  const isEn = language === 'en';
 
   const [activeTab, setActiveTab] = useState('ai');
   const [generatedDesign, setGeneratedDesign] = useState(null);
@@ -75,23 +79,17 @@ export default function DesignStudioPage() {
 
       <Navbar />
 
-      <main className="flex-1 py-8 sm:py-12 relative z-10">
+      <PageHero
+        badge="Next-Gen AI Workshop & 3D Lab"
+        titlePrefix={isEn ? 'AI DESIGN' : 'STUDIO DESAIN'}
+        titleHighlight={isEn ? 'STUDIO & 3D LAB' : 'AI & MOCKUP 3D'}
+        subtitle={isEn
+          ? 'Turn creative ideas into print-ready artwork in seconds with AI, customize on our interactive 3D shirt editor, or try it via Augmented Reality.'
+          : 'Wujudkan ide kreatif dalam hitungan detik dengan AI, preview kaos 3D interaktif, atau coba langsung dengan Augmented Reality.'}
+      />
+
+      <main id="page-content" className="flex-1 py-8 sm:py-12 relative z-10 bg-[#150d1a]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center mb-10 sm:mb-12 relative">
-            <ScrollReveal>
-              <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full border border-primary/30 bg-primary/10 text-primary text-xs font-bold tracking-wider uppercase mb-4 shadow-lg shadow-primary/10">
-                <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
-                Next-Gen AI Workshop &amp; 3D Lab
-              </div>
-              <h1 className="font-heading text-4xl sm:text-5xl lg:text-6xl text-white tracking-wide">
-                STUDIO DESAIN <span className="text-gradient">AI</span>
-              </h1>
-              <div className="w-16 h-1 bg-gradient-to-r from-primary to-purple-500 rounded-full mx-auto my-3" />
-              <p className="text-white/60 text-xs sm:text-sm mt-3 max-w-lg mx-auto leading-relaxed">
-                Wujudkan ide kreatif dalam hitungan detik dengan AI, preview kaos 3D interaktif, atau coba langsung dengan Augmented Reality
-              </p>
-            </ScrollReveal>
-          </div>
 
           {/* Tab Navigation (Responsive Grid on Mobile & Desktop) */}
           <div className="grid grid-cols-3 gap-2 sm:gap-4 mb-6 sm:mb-8">

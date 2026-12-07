@@ -13,6 +13,8 @@ import Navbar from '../components/common/Navbar';
 import Footer from '../components/common/Footer';
 import { formatRupiah } from '../utils/formatRupiah';
 import OrderReceipt from '../components/common/OrderReceipt';
+import OrderKwitansi from '../components/common/OrderKwitansi';
+import { canViewStruk, canViewKwitansi } from '../utils/orderReceiptHelper';
 
 import { useLanguageStore } from '../store/languageStore';
 import { useThemeStore } from '../store/themeStore';
@@ -37,6 +39,7 @@ export default function PaymentPage() {
   const [selectedFile, setSelectedFile] = useState(null);
   const [copiedAccount, setCopiedAccount] = useState(null);
   const [showReceiptModal, setShowReceiptModal] = useState(false);
+  const [showKwitansiModal, setShowKwitansiModal] = useState(false);
 
   const PAYMENT_TYPES = [
     { id: 'dp', label: isEn ? 'Pay DP (50%)' : 'Bayar DP (50%)', desc: isEn ? 'Pay 50% deposit, settle remaining when production finishes' : 'Bayar uang muka 50%, sisa dibayar setelah produksi selesai', icon: Wallet },
@@ -250,7 +253,7 @@ const BANK_ACCOUNTS = [
         <div className="flex-1 flex items-center justify-center p-4">
           <div className="glass-card max-w-md w-full p-8 rounded-3xl border border-white/10 text-center">
             <AlertCircle className="w-16 h-16 text-rose-500 mx-auto mb-4 animate-pulse" />
-            <h2 className="font-heading text-2xl text-white tracking-wide mb-2">
+            <h2 className="font-heading text-xl text-white tracking-wide mb-2">
               {fetchError?.title || (isEn ? 'Order Not Found' : 'Pesanan Tidak Ditemukan')}
             </h2>
             <p className="text-white/60 text-sm mb-6">
@@ -286,7 +289,7 @@ const BANK_ACCOUNTS = [
               <CreditCard className="w-8 h-8 text-primary" />
             </div>
             <p className="text-xs uppercase tracking-[2px] text-primary font-bold mb-1">{isEn ? 'Payment Confirmation' : 'Konfirmasi Pembayaran'}</p>
-            <h1 className="font-heading text-3xl sm:text-4xl text-white tracking-wide mb-3">{isEn ? 'PAYMENT' : 'PEMBAYARAN'}</h1>
+            <h1 className="font-heading text-xl sm:text-2xl lg:text-3xl text-white tracking-wide mb-3">{isEn ? 'PAYMENT' : 'PEMBAYARAN'}</h1>
             <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/[0.04] border border-white/10 text-xs text-white/80 mb-3">
               <span>{isEn ? 'Order Code:' : 'Kode Pesanan:'}</span>
               <span className="font-mono font-bold text-primary">{order.order_code}</span>
@@ -296,18 +299,53 @@ const BANK_ACCOUNTS = [
                 ? 'Complete your order payment by transferring to our official Dreamcatcher bank accounts below.'
                 : 'Selesaikan pembayaran pesanan Anda dengan transfer ke rekening resmi Dreamcatcher di bawah.'}
             </p>
-            <div className="mt-3 flex items-center justify-center gap-2 flex-wrap">
-              <StatusBadge status={order.status} />
-              <button
-                type="button"
-                onClick={() => setShowReceiptModal(true)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-primary/15 hover:bg-primary/25 border border-primary/30 text-xs text-primary font-bold transition-all cursor-pointer shadow-sm active:scale-95 min-h-[34px]"
-                title={isEn ? 'View, Download & Share Receipt' : 'Lihat, Unduh & Bagikan Struk Belanja'}
-              >
-                <Receipt size={14} />
-                <span>{isEn ? 'View & Download Receipt' : 'Lihat & Unduh Struk'}</span>
-              </button>
-            </div>
+            {(() => {
+              const showStruk = canViewStruk(order, payments);
+              const showKwitansi = canViewKwitansi(order, payments);
+              return (
+                <div className="mt-3 flex flex-col items-center gap-2">
+                  <div className="flex items-center justify-center gap-2 flex-wrap">
+                    <StatusBadge status={order.status} />
+                    {showStruk && (
+                      <button
+                        type="button"
+                        onClick={() => setShowReceiptModal(true)}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-primary/15 hover:bg-primary/25 border border-primary/30 text-xs text-primary font-bold transition-all cursor-pointer shadow-sm active:scale-95 min-h-[34px]"
+                        title={isEn ? 'View, Download & Share Receipt' : 'Lihat, Unduh & Bagikan Struk Belanja'}
+                      >
+                        <Receipt size={14} />
+                        <span>{isEn ? 'View & Download Receipt' : 'Lihat & Unduh Struk'}</span>
+                      </button>
+                    )}
+                    {showKwitansi && (
+                      <button
+                        type="button"
+                        onClick={() => setShowKwitansiModal(true)}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-xs text-emerald-400 font-bold transition-all cursor-pointer shadow-sm active:scale-95 min-h-[34px]"
+                        title={isEn ? 'View & Download Official Kwitansi' : 'Lihat & Unduh Kwitansi Lunas'}
+                      >
+                        <FileText size={14} />
+                        <span>{isEn ? 'View & Download Kwitansi' : 'Lihat & Unduh Kwitansi'}</span>
+                      </button>
+                    )}
+                  </div>
+                  {!showStruk && (
+                    <p className={`text-[11px] ${isLight ? 'text-slate-500' : 'text-white/50'}`}>
+                      {isEn
+                        ? 'Receipt unlocks after admin verifies DP/Full payment · Kwitansi unlocks when fully paid.'
+                        : 'Struk muncul setelah pembayaran DP/Lunas diverifikasi admin · Kwitansi muncul setelah lunas.'}
+                    </p>
+                  )}
+                  {showStruk && !showKwitansi && (
+                    <p className={`text-[11px] ${isLight ? 'text-slate-500' : 'text-white/50'}`}>
+                      {isEn
+                        ? 'Official Kwitansi unlocks automatically after full payment is verified.'
+                        : 'Kwitansi resmi akan muncul otomatis setelah pelunasan diverifikasi admin.'}
+                    </p>
+                  )}
+                </div>
+              );
+            })()}
           </div>
 
           {/* Payment Flow Steps */}
@@ -432,7 +470,7 @@ const BANK_ACCOUNTS = [
               {isPelunasanMode ? (
                 <div className="bg-primary/10 border border-primary/30 rounded-2xl p-6 text-center">
                   <p className="text-white/70 text-sm mb-2">{isEn ? 'You are settling the remaining DP balance of:' : 'Anda akan melunasi sisa pembayaran DP sebesar:'}</p>
-                  <p className="text-3xl font-bold text-gradient-primary">{formatRupiah(remaining)}</p>
+                  <p className="text-2xl font-bold text-gradient-primary">{formatRupiah(remaining)}</p>
                   <p className="text-white/50 text-xs mt-2">{isEn ? 'Amount is determined according to your order balance' : 'Jumlah sudah ditentukan sesuai sisa tagihan pesanan Anda'}</p>
                 </div>
               ) : (
@@ -482,7 +520,7 @@ const BANK_ACCOUNTS = [
               <div className="mt-5 p-5 bg-gradient-to-r from-primary/20 via-purple-500/10 to-transparent border border-primary/30 rounded-2xl">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <span className={`font-medium text-sm ${isLight ? 'text-slate-700' : 'text-white/80'}`}>{isEn ? 'Amount to be paid:' : 'Nominal yang harus dibayar:'}</span>
-                  <span className="text-3xl font-bold text-gradient-primary leading-none">{formatRupiah(payAmount)}</span>
+                  <span className="text-2xl font-bold text-gradient-primary leading-none">{formatRupiah(payAmount)}</span>
                 </div>
                 {!isPelunasanMode && selectedType !== 'full' && remaining > payAmount && (
                   <p className={`text-xs mt-3 pt-2 border-t ${isLight ? 'border-slate-200 text-slate-500' : 'border-white/10 text-white/50'}`}>
@@ -520,7 +558,7 @@ const BANK_ACCOUNTS = [
                             a.n. <strong className={isLight ? 'text-slate-900' : 'text-white'}>{acc.name}</strong>
                           </span>
                         </div>
-                        <p className={`text-2xl sm:text-3xl font-bold font-mono tracking-wider mt-1.5 ${isLight ? 'text-slate-900' : 'text-white'}`}>
+                        <p className={`text-lg sm:text-2xl font-bold font-mono tracking-wider mt-1.5 ${isLight ? 'text-slate-900' : 'text-white'}`}>
                           {acc.number}
                         </p>
                       </div>
@@ -740,7 +778,7 @@ const BANK_ACCOUNTS = [
               <ArrowRight size={16} /> {isEn ? 'Track Order Status' : 'Lacak Status Pesanan'}
             </Link>
             <Link
-              to="/pesan"
+              to="/layanan"
               className="btn-gradient-primary flex-1 flex items-center justify-center gap-2 py-4 px-6 rounded-2xl text-xs uppercase tracking-wider font-bold"
             >
               {isEn ? 'Create New Order' : 'Buat Pesanan Baru'}
@@ -764,12 +802,23 @@ const BANK_ACCOUNTS = [
           </div>
 
           {/* Modal Struk Belanja Lengkap */}
-          {showReceiptModal && (
+          {showReceiptModal && canViewStruk(order, payments) && (
             <OrderReceipt
               mode="modal"
-              order={order}
+              order={{ ...order, payments: order.payments?.length ? order.payments : payments }}
               showActions={true}
+              language={language}
               onClose={() => setShowReceiptModal(false)}
+            />
+          )}
+
+          {/* Modal Kwitansi Resmi */}
+          {showKwitansiModal && canViewKwitansi(order, payments) && (
+            <OrderKwitansi
+              mode="modal"
+              order={{ ...order, payments: order.payments?.length ? order.payments : payments }}
+              language={language}
+              onClose={() => setShowKwitansiModal(false)}
             />
           )}
         </div>

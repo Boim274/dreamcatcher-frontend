@@ -23,8 +23,6 @@ import {
   Lock,
   Menu,
   X,
-  PanelLeftClose,
-  PanelLeftOpen,
   Palette,
   Ruler,
   MessageSquare,
@@ -284,37 +282,24 @@ export default function AdminLayout() {
         {/* Logo & Workspace Header */}
         <div className={`p-4 ${theme === 'light' ? 'border-b border-slate-200' : 'border-b border-white/10'} ${sidebarCollapsed ? 'flex justify-center' : ''}`}>
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-primary to-[#ff60a8] p-[1.5px] shadow-md shadow-primary/20 shrink-0">
-              <div className="w-full h-full rounded-[9px] bg-[#120817] flex items-center justify-center">
-                <img src="/logo.png" alt="Dreamcatcher" className="h-5 w-5 object-contain" />
-              </div>
-            </div>
+            <img src="/logo.png" alt="Dreamcatcher" className="h-8 sm:h-9 w-auto object-contain shrink-0" />
             {!sidebarCollapsed && (
               <div className="min-w-0">
-                <span className="font-heading text-[17px] font-bold tracking-[1px] block leading-none text-white">
-                  DREAM<span className="text-gradient">CATCHER</span>
+                <span className={`font-heading text-lg sm:text-[20px] tracking-[1.5px] block leading-none ${theme === 'light' ? 'text-slate-900' : 'text-white'}`}>
+                  Dream<span className="text-primary">catcher</span>
                 </span>
-                <span className="text-[9px] text-zinc-400 uppercase tracking-widest font-mono">Studio Admin</span>
+                <span className={`text-[9px] uppercase tracking-widest font-mono ${theme === 'light' ? 'text-slate-500' : 'text-zinc-400'}`}>Studio Admin</span>
               </div>
             )}
             <button
               onClick={() => setMobileOpen(false)}
-              className="lg:hidden ml-auto text-zinc-400 hover:text-white p-1 rounded-lg hover:bg-white/5 cursor-pointer"
+              className={`lg:hidden ml-auto p-1 rounded-lg cursor-pointer ${
+                theme === 'light' ? 'text-slate-500 hover:text-slate-900 hover:bg-slate-100' : 'text-zinc-400 hover:text-white hover:bg-white/5'
+              }`}
             >
               <X size={18} />
             </button>
           </div>
-          {!sidebarCollapsed && (
-            <div className={`mt-3 flex items-center justify-between px-2.5 py-1.5 rounded-xl border text-[11px] ${
-              theme === 'light' ? 'bg-slate-100 border-slate-200 text-slate-700' : 'bg-white/[0.04] border-white/10 text-zinc-300'
-            }`}>
-              <span className="font-medium flex items-center gap-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                Sistem Aktif
-              </span>
-              <span className="text-zinc-500 text-[10px] font-mono">v2.4</span>
-            </div>
-          )}
         </div>
 
         {/* Nav */}
@@ -375,18 +360,6 @@ export default function AdminLayout() {
             </div>
           ))}
         </nav>
-
-        {/* Sidebar toggle (desktop only) */}
-        <div className="hidden lg:block px-3 pb-2">
-          <button
-            onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-            className={`flex items-center justify-center w-full py-2 rounded-xl transition-colors cursor-pointer ${
-              theme === 'light' ? 'text-slate-500 hover:bg-slate-100 hover:text-slate-900' : 'text-zinc-400 hover:bg-white/5 hover:text-white'
-            }`}
-          >
-            {sidebarCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
-          </button>
-        </div>
 
         {/* User + Logout */}
         <div className={`border-t ${theme === 'light' ? 'border-slate-200' : 'border-white/10'} p-3 ${sidebarCollapsed ? 'hidden' : ''}`}>
@@ -452,21 +425,6 @@ export default function AdminLayout() {
         </div>
 
         <div className="flex items-center gap-2.5">
-          {/* Quick Preview Web Button */}
-          <a
-            href="/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className={`hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-[12px] font-medium transition-all no-underline ${
-              theme === 'light'
-                ? 'border-slate-200 bg-slate-100/90 text-slate-700 hover:text-slate-900 hover:border-primary/50'
-                : 'border-border/70 bg-card/60 text-gray-light hover:text-white hover:border-primary/40'
-            }`}
-            title="Buka Website Toko di Tab Baru"
-          >
-            <ExternalLink size={13} className="text-primary" />
-            <span>Lihat Toko</span>
-          </a>
           {/* Unified Notification Dropdown */}
           <div className="relative" ref={notifRef}>
             <button
@@ -726,6 +684,27 @@ export default function AdminLayout() {
                     <span>Keamanan Sandi</span>
                   </button>
 
+                  <a
+                    href="/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => setShowProfileDropdown(false)}
+                    className={`flex items-center gap-3 px-3 py-2.5 w-full text-left rounded-xl transition-all text-[13px] font-medium group no-underline ${
+                      theme === 'light'
+                        ? 'text-slate-700 hover:text-slate-900 hover:bg-slate-100'
+                        : 'text-zinc-300 hover:text-white hover:bg-white/[0.07]'
+                    }`}
+                  >
+                    <div className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors ${
+                      theme === 'light'
+                        ? 'bg-slate-100 text-slate-600 group-hover:bg-primary/10 group-hover:text-primary'
+                        : 'bg-white/5 text-zinc-400 group-hover:bg-primary/20 group-hover:text-primary'
+                    }`}>
+                      <ExternalLink size={15} />
+                    </div>
+                    <span>Lihat Toko</span>
+                  </a>
+
                   <div className={`my-1 border-t ${theme === 'light' ? 'border-slate-200' : 'border-white/10'}`} />
 
                   <button
@@ -750,10 +729,26 @@ export default function AdminLayout() {
       </header>
 
       {/* Main Content */}
-      <main className={`${mainMargin} pt-16 pb-20 lg:pb-8 min-h-screen transition-all duration-300 ${theme === 'light' ? 'bg-[#f8fafc] text-slate-800' : 'bg-[#0f0a13] text-white'}`}>
-        <div className="p-3.5 sm:p-6 lg:p-8 max-w-7xl mx-auto">
+      <main className={`${mainMargin} pt-16 pb-20 lg:pb-8 min-h-screen flex flex-col transition-all duration-300 ${theme === 'light' ? 'bg-[#f8fafc] text-slate-800' : 'bg-[#0f0a13] text-white'}`}>
+        <div className="p-3.5 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full flex-1">
           <Outlet />
         </div>
+
+        {/* Admin Footer */}
+        <footer className="max-w-7xl mx-auto w-full px-3.5 sm:px-6 lg:px-8 mt-6">
+          <div className={`pt-5 pb-2 border-t flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] ${
+            theme === 'light'
+              ? 'border-slate-200 text-slate-500'
+              : 'border-white/10 text-zinc-500'
+          }`}>
+            <p className="m-0 text-center sm:text-left">
+              &copy; {new Date().getFullYear()} <span className={`font-semibold ${theme === 'light' ? 'text-slate-700' : 'text-zinc-300'}`}>Dreamcatcher Sablon &amp; Konveksi</span>. All rights reserved.
+            </p>
+            <p className="m-0 text-center sm:text-right">
+              Dreamcatcher Admin Panel
+            </p>
+          </div>
+        </footer>
       </main>
 
       {/* Mobile Native App Bottom Navigation Bar (Visible on < lg screens) */}

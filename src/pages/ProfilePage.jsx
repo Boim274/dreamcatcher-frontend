@@ -279,11 +279,10 @@ export default function ProfilePage() {
             <ScrollReveal>
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
-                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-primary/30 bg-primary/10 text-primary text-[11px] font-bold tracking-[2px] uppercase mb-2 shadow-inner">
-                    <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
+                  <div className="inline-flex items-center px-3 py-1 rounded-full border border-primary/30 bg-primary/10 text-primary text-[11px] font-bold tracking-[2px] uppercase mb-2 shadow-inner">
                     Customer Account Hub
                   </div>
-                  <h1 className="font-heading text-3xl sm:text-4xl lg:text-5xl text-white tracking-wide">
+                  <h1 className="font-heading text-2xl sm:text-3xl lg:text-[34px] text-white tracking-wide">
                     {language === 'en' ? 'MY ' : 'PROFIL '}<span className="text-gradient">{language === 'en' ? 'PROFILE' : 'SAYA'}</span>
                   </h1>
                 </div>
@@ -398,15 +397,15 @@ export default function ProfilePage() {
                 {/* User Info Details */}
                 <div className="flex-1 text-center sm:text-left">
                   <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5 mb-1.5">
-                    <h2 className="font-heading text-2xl sm:text-3xl text-white font-bold">
+                    <h2 className="font-heading text-xl sm:text-2xl text-white font-bold">
                       {user?.name || (language === 'en' ? 'Custom Customer' : 'Pelanggan Sablon')}
                     </h2>
                     <span className="px-3 py-0.5 rounded-full text-xs font-bold bg-primary/20 text-primary border border-primary/30 uppercase tracking-wider">
                       Verified Member
                     </span>
                     {user?.google_id && (
-                      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/25 flex items-center gap-1">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" /> Google Linked
+                      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/25">
+                        Google Linked
                       </span>
                     )}
                   </div>
@@ -569,8 +568,7 @@ export default function ProfilePage() {
                       /* EDIT MODE FORM */
                       <form onSubmit={handleProfileSubmit} className="max-w-2xl space-y-5">
                         <div className="flex items-center justify-between pb-3 border-b border-white/10 mb-4">
-                          <h3 className="font-heading text-lg text-white font-bold flex items-center gap-2">
-                            <span className="w-2 h-2 rounded-full bg-primary" />
+                          <h3 className="font-heading text-lg text-white font-bold">
                             {language === 'en' ? 'Edit Personal Data Form' : 'Form Perubahan Biodata'}
                           </h3>
                           <button
@@ -969,7 +967,7 @@ export default function ProfilePage() {
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
                       <Link
-                        to="/pesan"
+                        to="/layanan"
                         className="p-5 rounded-2xl bg-white/[0.02] border border-white/10 hover:border-primary/40 hover:bg-primary/5 transition-all group no-underline"
                       >
                         <div className="w-10 h-10 rounded-xl bg-primary/20 text-primary flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
@@ -979,7 +977,7 @@ export default function ProfilePage() {
                           {language === 'en' ? 'Create Custom Order' : 'Buat Pesanan Kustom'}
                         </h4>
                         <p className="text-gray-400 text-xs leading-relaxed">
-                          {language === 'en' ? 'Start 6-step configuration to order custom t-shirts, hoodies, or banners.' : 'Mulai konfigurasi 6 langkah untuk memesan sablon kaos, hoodie, atau banner.'}
+                          {language === 'en' ? 'Start 5-step configuration to order custom t-shirts, hoodies, or banners.' : 'Mulai konfigurasi 5 langkah untuk memesan sablon kaos, hoodie, atau banner.'}
                         </p>
                       </Link>
 

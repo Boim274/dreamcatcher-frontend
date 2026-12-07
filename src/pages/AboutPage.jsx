@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import Navbar from '../components/common/Navbar';
+import PageHero from '../components/common/PageHero';
 import Footer from '../components/common/Footer';
 import ScrollToTop from '../components/common/ScrollToTop';
 import ScrollReveal from '../components/ui/ScrollReveal';
@@ -103,43 +104,29 @@ export default function AboutPage() {
 
       <Navbar />
 
-      <main className="flex-1 py-12 sm:py-16 relative z-10">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+      <PageHero
+        badge={isEn ? 'Dedication, Precision & Aesthetics' : 'Dedikasi, Presisi & Estetika'}
+        titlePrefix={isEn ? 'ABOUT' : 'TENTANG'}
+        titleHighlight={isEn ? 'DREAMCATCHER' : 'DREAMCATCHER'}
+        subtitle={isEn
+          ? 'Connecting garment manufacturing craftsmanship with digital design innovation for dependable custom apparel.'
+          : 'Memadukan keahlian produksi konveksi dan sablon dengan inovasi desain digital untuk apparel kustom berkualitas.'}
+      />
 
-          {/* Header */}
-          <div className="text-center mb-12 sm:mb-16 relative">
-            <ScrollReveal>
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-primary/30 bg-primary/10 text-primary text-[11px] font-bold tracking-[2px] uppercase mb-4 shadow-inner">
-                <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
-                {isEn ? 'Dedication, Precision & Aesthetics' : 'Dedikasi, Presisi & Estetika'}
-              </div>
-              <h1 className="font-heading text-4xl sm:text-5xl lg:text-6xl text-white tracking-wide">
-                {isEn ? (
-                  <>ABOUT <span className="text-gradient">US</span></>
-                ) : (
-                  <>TENTANG <span className="text-gradient">KAMI</span></>
-                )}
-              </h1>
-              <div className="divider mx-auto my-4" />
-              <p className="text-gray-400 text-xs sm:text-sm max-w-lg mx-auto leading-relaxed">
-                {isEn
-                  ? 'Connecting garment manufacturing craftsmanship with digital design innovation for dependable custom apparel'
-                  : 'Memadukan keahlian produksi konveksi dan sablon dengan inovasi desain digital untuk apparel kustom berkualitas'}
-              </p>
-            </ScrollReveal>
-          </div>
+      <main id="page-content" className="flex-1 py-8 sm:py-12 relative z-10 bg-[#150d1a]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
 
           {/* Story & Vision */}
           <ScrollReveal direction="up" delay={150}>
             <div className="rounded-3xl border border-white/10 bg-white/[0.02] p-8 sm:p-12 mb-12 relative overflow-hidden backdrop-blur-xl shadow-2xl">
-              <div className="absolute top-4 right-6 font-heading text-[120px] text-white/[0.02] leading-none select-none pointer-events-none">
+              <div className="absolute top-4 right-6 font-heading text-[72px] sm:text-[88px] text-white/[0.02] leading-none select-none pointer-events-none">
                 AI
               </div>
               <div className="max-w-3xl mx-auto text-center relative z-10">
                 <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 border border-primary/25 text-primary text-xs font-bold uppercase tracking-wider mb-4">
                   {isEn ? 'Our Story & Commitment' : 'Cerita & Komitmen Kami'}
                 </div>
-                <h2 className="font-heading text-2xl sm:text-3xl lg:text-4xl text-white tracking-wide mb-5">
+                <h2 className="font-heading text-xl sm:text-2xl lg:text-3xl text-white tracking-wide mb-5">
                   DREAMCATCHER <span className="text-gradient">KONVEKSI &amp; APPAREL AI</span>
                 </h2>
                 <p className="text-gray-300 text-sm leading-relaxed mb-5">
@@ -170,7 +157,7 @@ export default function AboutPage() {
                   <div className="w-12 h-12 rounded-xl bg-primary/20 text-primary flex items-center justify-center mx-auto mb-3 group-hover:scale-110 transition-transform duration-300 shadow-md shadow-primary/20">
                     <Icon name={item.icon} size={22} />
                   </div>
-                  <p className="font-heading text-2xl sm:text-3xl text-white mb-1 group-hover:text-primary transition-colors">{item.value}</p>
+                  <p className="font-heading text-xl sm:text-2xl text-white mb-1 group-hover:text-primary transition-colors">{item.value}</p>
                   <p className="text-gray-400 text-xs font-medium">{item.label}</p>
                 </div>
               </ScrollReveal>
@@ -184,7 +171,7 @@ export default function AboutPage() {
                 <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-primary/20 bg-primary/10 text-primary text-[10px] font-bold tracking-[2px] uppercase mb-2">
                   {isEn ? 'Why Choose Us' : 'Kenapa Memilih Kami'}
                 </div>
-                <h2 className="font-heading text-2xl sm:text-3xl text-white tracking-wide">
+                <h2 className="font-heading text-xl sm:text-2xl text-white tracking-wide">
                   {isEn ? (
                     <>SUPERIOR QUALITY <span className="text-gradient">STANDARDS</span></>
                   ) : (
@@ -219,7 +206,7 @@ export default function AboutPage() {
                 <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-primary/20 bg-primary/10 text-primary text-[10px] font-bold tracking-[2px] uppercase mb-2">
                   {isEn ? 'Production Workshop' : 'Dapur Produksi'}
                 </div>
-                <h2 className="font-heading text-2xl sm:text-3xl text-white tracking-wide mb-2">
+                <h2 className="font-heading text-xl sm:text-2xl text-white tracking-wide mb-2">
                   {isEn ? (
                     <>OUR <span className="text-gradient">PRODUCTION</span> WORKSHOP</>
                   ) : (
@@ -269,8 +256,7 @@ export default function AboutPage() {
             <ScrollReveal direction="left" delay={250}>
               <div className="rounded-3xl border border-white/10 bg-white/[0.02] p-6 sm:p-8 h-full backdrop-blur-xl flex flex-col justify-between">
                 <div>
-                  <h3 className="font-heading text-xl sm:text-2xl text-white tracking-wide mb-6 flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-primary" />
+                  <h3 className="font-heading text-lg sm:text-xl text-white tracking-wide mb-6">
                     {isEn ? 'Workshop Contact Information' : 'Informasi Kontak Workshop'}
                   </h3>
                   

@@ -165,7 +165,11 @@ export default function PhoneCountryInput({
   return (
     <div className={`relative ${className}`} ref={containerRef}>
       <div className={`flex items-stretch rounded-xl border transition-all duration-200 overflow-hidden shadow-inner ${
-        isLight
+        disabled
+          ? isLight
+            ? 'border-slate-200 bg-slate-100/80 opacity-80 cursor-not-allowed'
+            : 'border-white/10 bg-white/[0.02] opacity-75 cursor-not-allowed'
+          : isLight
           ? 'border-slate-200 bg-slate-50 hover:bg-slate-100/70 focus-within:border-primary focus-within:bg-white focus-within:ring-2 focus-within:ring-primary/20'
           : 'border-white/10 bg-white/[0.04] hover:bg-white/[0.06] focus-within:border-primary/60 focus-within:bg-white/[0.08] focus-within:ring-2 focus-within:ring-primary/20'
       }`}>
@@ -173,9 +177,13 @@ export default function PhoneCountryInput({
         <button
           type="button"
           disabled={disabled}
-          onClick={() => setIsOpen(!isOpen)}
+          onClick={() => { if (!disabled) setIsOpen(!isOpen); }}
           className={`flex items-center gap-2 px-3 py-2.5 border-r transition-colors focus:outline-none select-none shrink-0 ${
-            isLight
+            disabled
+              ? isLight
+                ? 'bg-slate-100 border-slate-200 text-slate-500 cursor-not-allowed'
+                : 'bg-white/[0.03] text-zinc-400 border-white/10 cursor-not-allowed'
+              : isLight
               ? 'bg-slate-100 hover:bg-slate-200 border-slate-200 text-slate-800'
               : 'bg-white/5 hover:bg-white/10 text-white border-white/10'
           }`}
@@ -204,11 +212,14 @@ export default function PhoneCountryInput({
           id={id}
           name={name}
           disabled={disabled}
+          readOnly={disabled}
           required={required}
           value={phoneNumber}
           onChange={handleNumberChange}
           placeholder={placeholder}
           className={`w-full bg-transparent px-3.5 py-2.5 text-sm focus:outline-none font-mono tracking-wide ${
+            disabled ? 'cursor-not-allowed select-none ' : ''
+          }${
             isLight ? 'text-slate-900 placeholder-slate-400' : 'text-white placeholder-zinc-500'
           }`}
         />

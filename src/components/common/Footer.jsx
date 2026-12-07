@@ -35,7 +35,7 @@ export default function Footer() {
           <div className="space-y-4">
             <Link to="/" onClick={scrollToTop} className="flex items-center gap-2.5 no-underline">
               <img src="/logo.png" alt="Dreamcatcher" className="h-9 w-auto" />
-              <span className="font-heading text-[26px] text-white tracking-[2px] leading-none">
+              <span className="font-heading text-lg sm:text-[22px] text-white tracking-[1.5px] leading-none">
                 Dream<span className="text-primary">catcher</span>
               </span>
             </Link>
@@ -46,8 +46,7 @@ export default function Footer() {
 
           {/* NAVIGASI */}
           <div>
-            <h3 className="font-heading text-[18px] text-white tracking-[1.5px] mb-4 flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-primary" />
+            <h3 className="font-heading text-base text-white tracking-[1.5px] mb-4">
               {t('footer.navTitle')}
             </h3>
             <ul className="space-y-2.5 list-none p-0 m-0">
@@ -67,8 +66,7 @@ export default function Footer() {
 
           {/* KONTAK */}
           <div>
-            <h3 className="font-heading text-[18px] text-white tracking-[1.5px] mb-4 flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-primary" />
+            <h3 className="font-heading text-base text-white tracking-[1.5px] mb-4">
               {t('footer.contactTitle')}
             </h3>
             <ul className="space-y-3.5 list-none p-0 m-0 text-xs">
@@ -103,8 +101,7 @@ export default function Footer() {
 
           {/* JAM OPERASIONAL & SOSIAL */}
           <div>
-            <h3 className="font-heading text-[18px] text-white tracking-[1.5px] mb-4 flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-primary" />
+            <h3 className="font-heading text-base text-white tracking-[1.5px] mb-4">
               {t('footer.opTitle')}
             </h3>
             <ul className="space-y-2.5 list-none p-0 m-0 text-xs">

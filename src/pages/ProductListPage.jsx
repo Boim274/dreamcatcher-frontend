@@ -4,6 +4,7 @@ import { Search, MessageCircle } from 'lucide-react';
 import { getWhatsAppUrl } from '../constants/whatsapp';
 import api from '../services/api';
 import Navbar from '../components/common/Navbar';
+import PageHero from '../components/common/PageHero';
 import Footer from '../components/common/Footer';
 import ScrollToTop from '../components/common/ScrollToTop';
 import { useLanguageStore } from '../store/languageStore';
@@ -82,18 +83,17 @@ export default function ProductListPage() {
       <div className="pointer-events-none absolute bottom-1/4 -right-48 w-96 h-96 bg-purple-600/10 blur-3xl rounded-full" />
 
       <Navbar />
-      <main className="flex-1 py-12 relative z-10">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center mb-12">
-            <ScrollReveal>
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-primary/10 border border-primary/20 text-xs font-semibold text-primary uppercase tracking-wider mb-3">
-                {t('products.badge', 'Katalog Resmi')}
-              </div>
-              <h1 className={`font-heading text-3xl sm:text-4xl tracking-wide mb-3 ${isLight ? 'text-slate-900' : 'text-white'}`}>{t('products.title', 'KATALOG PRODUK')}</h1>
-              <div className="w-16 h-1 bg-gradient-to-r from-primary to-purple-500 rounded-full mx-auto mb-3" />
-              <p className={`text-xs sm:text-sm max-w-md mx-auto ${isLight ? 'text-slate-600' : 'text-white/60'}`}>{t('products.subtitle', 'Produk eksklusif Dreamcatcher — kaos polos premium, apparel, dan merchandise sablon')}</p>
-            </ScrollReveal>
-          </div>
+
+      <PageHero
+        isLight={isLight}
+        badge={t('products.badge', 'Katalog Resmi')}
+        titlePrefix={isEn ? 'EXCLUSIVE' : 'KATALOG'}
+        titleHighlight={isEn ? 'APPAREL & MERCH' : 'PRODUK & MERCH'}
+        subtitle={t('products.subtitle', 'Produk eksklusif Dreamcatcher — kaos polos premium, apparel, dan merchandise sablon')}
+      />
+
+      <main id="page-content" className={`flex-1 py-8 sm:py-12 relative z-10 ${isLight ? 'bg-slate-50' : 'bg-[#150d1a]'}`}>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
 
           {/* Search & Filters */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:gap-4 mb-8">

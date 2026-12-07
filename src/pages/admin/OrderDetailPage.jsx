@@ -276,7 +276,7 @@ export default function OrderDetailPage() {
               <span>Dibuat: {new Date(order.created_at).toLocaleString('id-ID', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
             </div>
             <div className="flex items-center gap-3">
-              <h1 className="font-heading text-2xl sm:text-3xl text-white tracking-[1px]">
+              <h1 className="font-heading text-xl sm:text-2xl text-white tracking-[1px]">
                 Detail Pesanan
               </h1>
               <div className="flex items-center gap-1.5 bg-black/40 px-3 py-1 rounded-xl border border-white/10">

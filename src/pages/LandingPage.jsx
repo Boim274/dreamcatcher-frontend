@@ -8,6 +8,7 @@ import {
   Eye,
   Camera,
   ArrowRight,
+  ArrowDown,
   ShieldCheck,
   Layers,
   Package,
@@ -38,7 +39,7 @@ import HeroCarousel from '../components/common/HeroCarousel';
 import { useLanguageStore } from '../store/languageStore';
 import { useThemeStore } from '../store/themeStore';
 import api from '../services/api';
-import { formatRupiah, getMinPrice } from '../utils/formatRupiah';
+import { formatRupiah, getMinPrice, isServiceComingSoon } from '../utils/formatRupiah';
 import { getWhatsAppUrl } from '../constants/whatsapp';
 
 const marqueeItemsId = [
@@ -69,227 +70,40 @@ export function getServiceImage(service) {
 const FAQ_DATA = [
   {
     id: 1,
-    categoryKey: 'Layanan Cikarang',
-    icon: MapPin,
+    categoryKey: 'Harga & Biaya',
+    icon: CreditCard,
     question: {
-      id: 'Apakah Dreamcatcher melayani jasa sablon di Cikarang?',
-      en: 'Does Dreamcatcher provide screen printing services in Cikarang?'
+      id: 'Berapa harga sablon kaos di Dreamcatcher?',
+      en: 'How much does custom t-shirt printing cost at Dreamcatcher?'
     },
     answer: {
-      id: 'Ya, Dreamcatcher melayani jasa sablon kaos dan konveksi untuk area Cikarang dan sekitarnya (Cikarang Selatan, Cikarang Utara, Cikarang Barat, Cikarang Timur, Cikarang Pusat, Lippo Cikarang, hingga kawasan industri Jababeka, EJIP, dan MM2100). Anda dapat berkonsultasi via WhatsApp atau memesan secara online langsung melalui website kami.',
-      en: 'Yes, Dreamcatcher provides custom t-shirt printing and garment services throughout Cikarang and surrounding areas (South, North, West, East, Central Cikarang, Lippo Cikarang, to Jababeka, EJIP, and MM2100 industrial zones). You can consult with us via WhatsApp or order directly online through our website.'
+      id: 'Harga paket komplit kaos Cotton Combed 30s/24s + sablon sangat terjangkau dan transparan: Rp 60.000 untuk kaos lengan pendek dan Rp 67.000 untuk kaos lengan panjang (ukuran S–XL). Untuk ukuran besar terdapat penyesuaian XXL (+Rp 5.000), 3XL (+Rp 10.000), dan 4XL (+Rp 17.000).',
+      en: 'Complete Cotton Combed 30s/24s t-shirt + printing packages are affordable and transparent: IDR 60,000 for short sleeve and IDR 67,000 for long sleeve (sizes S–XL). Larger sizes carry surcharges: XXL (+IDR 5,000), 3XL (+IDR 10,000), and 4XL (+IDR 17,000).'
     },
     highlights: {
-      id: ['Area Seluruh Cikarang', 'Kawasan Industri & Distrik', 'Pemesanan Online & Konsultasi'],
-      en: ['All Cikarang Areas', 'Industrial Zones & Districts', 'Online Ordering & Chat']
+      id: ['Lengan Pendek Rp 60.000', 'Lengan Panjang Rp 67.000', 'Sudah Kaos + Sablon'],
+      en: ['Short Sleeve IDR 60k', 'Long Sleeve IDR 67k', 'Shirt + Print Included']
     },
   },
   {
     id: 2,
-    categoryKey: 'Harga & Biaya',
-    icon: CreditCard,
+    categoryKey: 'Pemesanan',
+    icon: Package,
     question: {
-      id: 'Berapa harga sablon kaos di Cikarang?',
-      en: 'How much does custom t-shirt printing cost in Cikarang?'
+      id: 'Apakah bisa pesan sablon kaos satuan atau tanpa minimal order?',
+      en: 'Can I order a single piece (1 pcs) custom printed t-shirt?'
     },
     answer: {
-      id: 'Harga sablon kaos di Dreamcatcher sangat terjangkau dan transparan, mulai dari Rp 35.000 untuk jasa cetak sablon, atau mulai Rp 60.000 - Rp 75.000 untuk paket komplit kaos katun Combed 30s/24s plus sablon distro berkualitas. Untuk pesanan kuantitas banyak (lusinan hingga ratusan pcs), kami memberikan harga grosir bertingkat (tiered discount) yang jauh lebih hemat.',
-      en: 'T-shirt printing prices at Dreamcatcher are very competitive and transparent, starting from IDR 35,000 for print-only, or IDR 60,000 - 75,000 for complete packages including premium Cotton Combed 30s/24s t-shirt and distro-grade prints. Bulk orders enjoy tiered wholesale discounts.'
+      id: 'Tentu bisa! Kami melayani pemesanan mulai dari satuan (1 pcs tanpa minimal order) maupun lusinan untuk kebutuhan event, komunitas, atau brand clothing. Baik satuan maupun lusinan mendapatkan kualitas bahan Cotton Combed dan hasil cetak presisi yang sama.',
+      en: 'Absolutely! We accept orders starting from 1 piece (no minimum order) as well as wholesale dozens for events, communities, or clothing brands—all with the same premium Cotton Combed quality and crisp printing.'
     },
     highlights: {
-      id: ['Mulai Rp 35.000', 'Paket Komplit Kaos + Sablon', 'Harga Grosir Bertingkat'],
-      en: ['Starts at IDR 35k', 'Complete T-Shirt + Print Packages', 'Tiered Bulk Discounts']
+      id: ['Bisa Satuan (1 Pcs)', 'Melayani Lusinan & Partai', 'Kualitas Standar Distro'],
+      en: ['Single Piece (1 Pcs)', 'Wholesale & Bulk Ready', 'Distro Grade Quality']
     },
   },
   {
     id: 3,
-    categoryKey: 'Pemesanan',
-    icon: Package,
-    question: {
-      id: 'Apakah bisa pesan sablon kaos satuan di Cikarang?',
-      en: 'Can I order a single piece (1 pcs) custom printed t-shirt in Cikarang?'
-    },
-    answer: {
-      id: 'Tentu bisa! Kami melayani pemesanan sablon kaos satuan (tanpa minimum order) menggunakan teknologi modern DTF (Direct to Film) High Definition. Anda bebas mencetak foto, desain warna-warni, tulisan custom, atau logo komunitas meskipun hanya memesan 1 pcs.',
-      en: 'Absolutely! We accept single-piece custom orders (no minimum quantity) using modern DTF (Direct to Film) High Definition technology. You can freely print full-color graphics, photos, or custom typography on a single shirt.'
-    },
-    highlights: {
-      id: ['Bisa Satuan (1 Pcs)', 'Tanpa Minimum Order', 'Sablon DTF Full Color'],
-      en: ['Single Piece (1 Pcs)', 'No Minimum Order', 'Full Color DTF Print']
-    },
-  },
-  {
-    id: 4,
-    categoryKey: 'Teknik Sablon',
-    icon: Layers,
-    question: {
-      id: 'Apakah tersedia sablon DTF di Cikarang?',
-      en: 'Is DTF (Direct to Film) printing available in Cikarang?'
-    },
-    answer: {
-      id: 'Ya, sablon DTF merupakan salah satu spesialisasi utama kami di Cikarang. Kami menggunakan mesin cetak DTF beresolusi tinggi dengan tinta pigmen original dan bubuk lem hotmelt elastis, menghasilkan cetakan gambar yang tajam, lentur tidak kaku, warna hidup, dan awet dicuci.',
-      en: 'Yes, DTF printing is one of our primary specialties in Cikarang. We utilize high-resolution DTF printers with genuine pigment inks and premium elastic hotmelt adhesive powder for sharp, vivid, flexible, and wash-resistant prints.'
-    },
-    highlights: {
-      id: ['Mesin DTF High-Res', 'Warna Tajam & Presisi', 'Lentur & Tahan Cuci'],
-      en: ['High-Res DTF Printers', 'Vivid Sharp Colors', 'Flexible & Washable']
-    },
-  },
-  {
-    id: 5,
-    categoryKey: 'Teknik Sablon',
-    icon: Layers,
-    question: {
-      id: 'Apakah tersedia sablon Plastisol di Cikarang?',
-      en: 'Is Plastisol screen printing available in Cikarang?'
-    },
-    answer: {
-      id: 'Ya, kami menyediakan sablon Plastisol manual standar distro original. Sablon Plastisol terkenal dengan daya rekatnya yang sangat kuat pada kain katun, menghasilkan warna tebal bertekstur karet lembut, tidak mudah retak, dan merupakan standar favorit brand clothing distro.',
-      en: 'Yes, we provide authentic distro-standard manual Plastisol screen printing. Plastisol is renowned for its durability on cotton fabric, producing vibrant, soft rubberized textures that resist cracking.'
-    },
-    highlights: {
-      id: ['Standar Distro Original', 'Tinta Karet Tahan Retak', 'Warna Pekat & Solid'],
-      en: ['Distro Brand Standard', 'Crack-Resistant Rubber Ink', 'Deep Solid Colors']
-    },
-  },
-  {
-    id: 6,
-    categoryKey: 'Konveksi',
-    icon: Shirt,
-    question: {
-      id: 'Apakah Dreamcatcher menerima pesanan konveksi kaos?',
-      en: 'Does Dreamcatcher accept custom garment and apparel sewing orders?'
-    },
-    answer: {
-      id: 'Ya, kami adalah workshop konveksi dan sablon terintegrasi. Kami melayani jahit dan produksi massal untuk kaos oblong (round neck), kaos V-neck, polo shirt (wangki), hoodie sweater, seragam kemeja kerja, hingga jersey olahraga dengan pola presisi dan jahitan rapi kuat.',
-      en: 'Yes, we operate an integrated garment sewing and screen printing workshop. We produce custom crew-neck tees, polo shirts, hoodies, work shirts, and sportswear jerseys with precise tailoring and durable stitching.'
-    },
-    highlights: {
-      id: ['Kaos, Polo, Hoodie, Jersey', 'Jahit Rapi Standar Ekspor', 'Kapasitas Ribuan Pcs'],
-      en: ['Tees, Polos, Hoodies, Jerseys', 'Export-Grade Sewing', 'Bulk Capacity']
-    },
-  },
-  {
-    id: 7,
-    categoryKey: 'Desain & Konsultasi',
-    icon: Sparkles,
-    question: {
-      id: 'Apakah bisa membuat kaos custom sesuai desain sendiri?',
-      en: 'Can I print custom t-shirts with my own design?'
-    },
-    answer: {
-      id: 'Sangat bisa! Anda dapat mengunggah file artwork milik Anda (PNG transparan 300 DPI, Vector PDF, AI, CDR, atau PSD). Jika Anda belum memiliki file siap cetak, Anda bisa membuat desain otomatis dengan AI Design Studio kami atau berkonsultasi dengan tim kami untuk bantuan perapihan mockup.',
-      en: 'Definitely! You can upload your own artwork files (transparent 300 DPI PNG, vector PDF, AI, CDR, or PSD). If you do not have print-ready artwork yet, use our AI Design Studio or get support from our design team.'
-    },
-    highlights: {
-      id: ['Bebas Desain Sendiri', 'Terima Format Vektor & PNG', 'Bantuan AI Studio Gratis'],
-      en: ['Custom Artwork Supported', 'Vector & PNG Accepted', 'Free AI Studio Tools']
-    },
-  },
-  {
-    id: 8,
-    categoryKey: 'Konveksi',
-    icon: Package,
-    question: {
-      id: 'Apakah bisa pesan kaos untuk komunitas, event, atau perusahaan?',
-      en: 'Can I order shirts for communities, events, or corporate uniforms?'
-    },
-    answer: {
-      id: 'Tentu saja! Kami sering memproduksi kaos untuk komunitas motor/hobi, seragam kepanitiaan event kampus/sekolah, gathering keluarga, hingga seragam operasional perusahaan manufaktur dan perkantoran di kawasan industri Cikarang dengan kapasitas ratusan hingga ribuan potong.',
-      en: 'Certainly! We regularly produce apparel for community clubs, event organizing committees, family gatherings, and corporate uniforms for manufacturing plants and offices across Cikarang industrial estates.'
-    },
-    highlights: {
-      id: ['Komunitas & Gathering', 'Seragam Event & Kantor', 'Pesanan Ratusan/Ribuan Pcs'],
-      en: ['Community & Gatherings', 'Event & Corporate Staff', 'Hundreds/Thousands Capacity']
-    },
-  },
-  {
-    id: 9,
-    categoryKey: 'Pemesanan',
-    icon: Zap,
-    question: {
-      id: 'Apakah bisa melakukan pemesanan sablon secara online?',
-      en: 'Can I place screen printing orders completely online?'
-    },
-    answer: {
-      id: 'Bisa! Seluruh proses pemesanan dapat dilakukan 100% online melalui website Dreamcatcher: pilih produk & bahan kaos, tentukan posisi sablon, upload desain atau buat dengan AI, cek simulasi 3D mockup, dan bayar dengan DP 50% atau lunas via Transfer Bank / QRIS otomatis.',
-      en: 'Yes! The entire process can be conducted 100% online through the Dreamcatcher platform: choose apparel & fabrics, select print positions, upload artwork or generate via AI, preview 3D mockup, and pay via Bank Transfer or QRIS.'
-    },
-    highlights: {
-      id: ['Pemesanan 100% Online', 'Simulasi 3D Mockup', 'Opsi DP 50% & QRIS'],
-      en: ['100% Online Ordering', 'Interactive 3D Mockup', '50% Deposit & QRIS']
-    },
-  },
-  {
-    id: 10,
-    categoryKey: 'Pemesanan',
-    icon: Package,
-    question: {
-      id: 'Berapa minimal pemesanan sablon kaos?',
-      en: 'What is the minimum order quantity (MOQ) for screen printing?'
-    },
-    answer: {
-      id: 'Untuk sablon DTF (Direct to Film), tidak ada batasan minimal order (bisa pesan mulai 1 pcs). Untuk sablon Plastisol manual atau bordir komputer yang memerlukan pembuatan film afdruk/matras khusus, minimal order mulai dari 6 sampai 12 pcs (1 lusin).',
-      en: 'For DTF printing, there is no minimum order (you can order from 1 single piece). For manual Plastisol screen printing or computer embroidery requiring custom screens or molds, the minimum order is 6 to 12 pieces (1 dozen).'
-    },
-    highlights: {
-      id: ['DTF: Mulai 1 Pcs', 'Plastisol: Mulai 6-12 Pcs', 'Bordir: Mulai 6 Pcs'],
-      en: ['DTF: From 1 Pcs', 'Plastisol: From 6-12 Pcs', 'Embroidery: From 6 Pcs']
-    },
-  },
-  {
-    id: 11,
-    categoryKey: 'Desain & Konsultasi',
-    icon: MessageCircle,
-    question: {
-      id: 'Apakah bisa konsultasi desain sebelum memesan?',
-      en: 'Can I consult about design and materials before ordering?'
-    },
-    answer: {
-      id: 'Bisa dan gratis! Anda dapat berkonsultasi langsung melalui WhatsApp Customer Service kami mengenai kecocokan desain, ketajaman resolusi gambar, pemilihan jenis sablon yang pas, rekomendasi ketebalan kain (Combed 24s vs 30s), hingga penghitungan estimasi biaya sesuai budget.',
-      en: 'Yes, completely free! You can consult directly via our WhatsApp Customer Service regarding artwork resolution, suitable printing methods, fabric weight recommendations (Combed 24s vs 30s), and budget calculations.'
-    },
-    highlights: {
-      id: ['Konsultasi Desain Gratis', 'Rekomendasi Bahan Kaos', 'Bantuan CS Responsif'],
-      en: ['Free Design Consultation', 'Fabric Recommendations', 'Responsive CS Help']
-    },
-  },
-  {
-    id: 12,
-    categoryKey: 'Harga & Pengiriman',
-    icon: Truck,
-    question: {
-      id: 'Apakah melayani pengiriman ke wilayah sekitar Cikarang?',
-      en: 'Do you deliver to areas surrounding Cikarang?'
-    },
-    answer: {
-      id: 'Ya! Kami melayani pengiriman ke seluruh kawasan Cikarang (Pusat, Selatan, Utara, Barat, Timur), Lippo Cikarang, Cibarusah, Tambun, Cibitung, Karawang, Bekasi, serta seluruh kota di Indonesia melalui ekspedisi kurir kilat/sameday, reguler (JNE, J&T, SiCepat), hingga kargo hemat (Indah Cargo, Dakota) untuk pesanan kuantitas besar.',
-      en: 'Yes! We deliver across all Cikarang areas (Central, South, North, West, East), Lippo Cikarang, Cibarusah, Tambun, Cibitung, Karawang, Greater Jakarta, and nationwide via instant couriers, standard parcel (JNE, J&T, SiCepat), and bulk cargo shipping.'
-    },
-    highlights: {
-      id: ['Kirim Area Cikarang & Bekasi', 'Kurir Cepat & Sameday', 'Kargo Murah Partai Besar'],
-      en: ['Cikarang & Bekasi Coverage', 'Express & Same-day Delivery', 'Affordable Bulk Cargo']
-    },
-  },
-  {
-    id: 13,
-    categoryKey: 'Pemesanan',
-    icon: Clock,
-    question: {
-      id: 'Berapa lama proses produksi sablon dan konveksi?',
-      en: 'How long does production turnaround take?'
-    },
-    answer: {
-      id: 'Proses produksi standar untuk sablon kaos berkisar antara 2 hingga 5 hari kerja setelah pembayaran terkonfirmasi dan desain final disetujui (approval). Untuk pesanan konveksi partai besar ratusan hingga ribuan pcs, estimasi pengerjaan adalah 7-14 hari kerja tergantung antrean dan detail jahitan.',
-      en: 'Standard production turnaround for printed t-shirts is 2 to 5 business days after payment confirmation and final artwork approval. Bulk orders of hundreds or thousands of pieces typically take 7 to 14 business days.'
-    },
-    highlights: {
-      id: ['Standar: 2-5 Hari Kerja', 'Partai Besar: 7-14 Hari', 'Tepat Waktu Sesuai Deadline'],
-      en: ['Standard: 2-5 Business Days', 'Bulk Orders: 7-14 Days', 'Strict Deadline Punctuality']
-    },
-  },
-  {
-    id: 14,
     categoryKey: 'Teknik Sablon',
     icon: Layers,
     question: {
@@ -297,63 +111,63 @@ const FAQ_DATA = [
       en: 'What is the difference between DTF and Plastisol screen printing?'
     },
     answer: {
-      id: 'Sablon DTF mencetak tinta digital berbasis film, sangat fleksibel untuk desain bergradasi rumit atau foto tanpa batasan warna dan bisa satuan tanpa biaya film. Sedangkan sablon Plastisol menggunakan tinta pasta karet manual yang dipress panas (curing), menghasilkan cetakan sablon standar distro yang legendaris, tebal, awet, dan sangat tahan cuci.',
-      en: 'DTF prints digital ink onto film, ideal for complex color gradients or photographic graphics without color limits and with zero minimum order. Plastisol uses manual rubberized ink cured under heat, yielding the legendary streetwear distro texture that is exceptionally durable.'
+      id: 'Sablon DTF (Direct to Film) menggunakan cetak tinta digital resolusi tinggi, cocok untuk desain full color, foto, atau gradasi rumit tanpa batas warna. Sedangkan sablon Plastisol menggunakan tinta berbasis minyak/karet bertekstur padat khas distro yang sangat awet, elastis, dan tidak mudah retak.',
+      en: 'DTF (Direct to Film) uses high-resolution digital ink transfer, ideal for full-color graphics, photos, and gradients with no color limits. Plastisol uses dense rubberized distro-grade ink that is highly durable, flexible, and crack-resistant.'
     },
     highlights: {
-      id: ['DTF: Full Color & Bisa Satuan', 'Plastisol: Standar Distro & Sangat Awet', 'Hasil Lembut & Tahan Cuci'],
-      en: ['DTF: Full Color & Single Pcs', 'Plastisol: Streetwear Legend', 'Soft & Wash Resistant']
+      id: ['DTF: Full Color & Foto', 'Plastisol: Standar Distro', 'Lentur & Tahan Cuci'],
+      en: ['DTF: Full Color & Photos', 'Plastisol: Distro Standard', 'Soft & Wash Resistant']
     },
   },
   {
-    id: 15,
-    categoryKey: 'Konveksi',
-    icon: Award,
-    question: {
-      id: 'Apakah bisa membuat kaos custom untuk brand clothing?',
-      en: 'Can you produce custom apparel for clothing brands / distros?'
-    },
-    answer: {
-      id: 'Sangat bisa! Kami mendukung banyak brand clothing lokal dan distro dengan layanan konveksi private label: bahan kain Cotton Combed reaktif grade premium (24s, 30s, atau oversized heavyweight), sablon Plastisol / discharge presisi, sablon label leher (neck label), hangtag, hingga packaging plastik klip rapi siap display.',
-      en: 'Definitely! We support numerous independent clothing labels with private-label apparel manufacturing: premium reactive Cotton Combed fabrics (24s, 30s, or heavyweight oversized), sharp Plastisol prints, custom neck labels, hangtags, and retail-ready packaging.'
-    },
-    highlights: {
-      id: ['Private Label Distro', 'Custom Neck Label & Hangtag', 'Bahan Combed Reaktif & Oversize'],
-      en: ['Private Label Manufacturing', 'Custom Neck Labels & Tags', 'Reactive & Oversized Cotton']
-    },
-  },
-  {
-    id: 16,
-    categoryKey: 'Konveksi',
-    icon: Shirt,
-    question: {
-      id: 'Apa saja produk apparel dan merchandise yang tersedia di Dreamcatcher?',
-      en: 'What apparel and merchandise products are available at Dreamcatcher?'
-    },
-    answer: {
-      id: 'Untuk produk katalog toko, kami menyediakan Kaos Polos Katun Combed 24s/30s Premium serta merchandise kustom seperti Totebag Canvas, Topi Baseball, dan Mug Custom. Untuk layanan konveksi pesanan kustom partai, kami juga melayani produksi seragam kerja, polo shirt, dan kaos komunitas sesuai kebutuhan spesifikasi Anda.',
-      en: 'In our standard store catalog, we offer Premium 24s/30s Cotton Combed T-Shirts alongside custom merchandise like Canvas Totebags, Baseball Caps, and Custom Mugs. For bulk custom orders, our garment workshop also manufactures corporate uniforms, polos, and community apparel tailored to your specifications.'
-    },
-    highlights: {
-      id: ['Kaos Polos Combed Premium', 'Totebag, Topi & Mug Custom', 'Konveksi Seragam & Komunitas'],
-      en: ['Premium Combed T-Shirts', 'Custom Totebags, Caps & Mugs', 'Corporate & Community Garments']
-    },
-  },
-  {
-    id: 17,
+    id: 4,
     categoryKey: 'Desain & Konsultasi',
     icon: Sparkles,
     question: {
-      id: 'Bagaimana AI Designer dan 3D Mockup membantu proses pemesanan?',
-      en: 'How do the AI Designer and 3D Mockup tools assist the ordering process?'
+      id: 'Apakah bisa pakai desain sendiri atau dibantu dibuatkan AI?',
+      en: 'Can I upload my own design or generate one with AI?'
     },
     answer: {
-      id: 'AI Designer membantu Anda yang belum memiliki file desain jadi untuk mengeksplorasi ide dan membuat konsep visual beresolusi tinggi hanya dari ketikan teks. Anda kemudian dapat melihat letak, ukuran, dan visualisasi pakaian secara 3D interaktif sebelum pesanan diproduksi, sehingga hasil akhir lebih terukur dan sesuai ekspektasi.',
-      en: 'The AI Designer helps customers without ready-made graphic files brainstorm and generate high-resolution visual concepts from simple text prompts. You can then preview placement, sizing, and interactive 3D simulations on the garment before production begins, ensuring accurate results.'
+      id: 'Sangat bisa! Anda dapat mengunggah file desain milik Anda (PNG transparan resolusi tinggi, PDF, AI, CDR, atau PSD). Jika belum punya desain, Anda bisa membuatnya langsung lewat AI Design Studio kami serta mengecek posisi cetak lewat preview 3D Mockup dan AR sebelum diproduksi.',
+      en: 'Definitely! Upload your own design files (high-res transparent PNG, PDF, AI, CDR, or PSD). If you do not have artwork yet, generate one using our AI Design Studio and preview print placement via 3D Mockup and AR before production.'
     },
     highlights: {
-      id: ['Eksplorasi Ide dari Teks', 'Simulasi 3D Realistis', 'Hasil Terukur Sebelum Produksi'],
-      en: ['Text-to-Design Concept', 'Realistic 3D Simulation', 'Predictable Output Pre-Production']
+      id: ['Upload Desain Sendiri', 'Gratis AI Design Studio', 'Preview 3D & AR Try-On'],
+      en: ['Upload Your Own Artwork', 'Free AI Design Studio', '3D & AR Preview']
+    },
+  },
+  {
+    id: 5,
+    categoryKey: 'Pemesanan',
+    icon: Clock,
+    question: {
+      id: 'Berapa lama proses produksi sablon dan konveksi?',
+      en: 'How long does production turnaround take?'
+    },
+    answer: {
+      id: 'Proses produksi standar untuk sablon kaos berkisar antara 2 hingga 5 hari kerja setelah pembayaran terkonfirmasi dan desain final disetujui. Untuk pesanan partai besar ratusan pcs, estimasi pengerjaan adalah 7–14 hari kerja sesuai kesepakatan deadline.',
+      en: 'Standard production turnaround for printed t-shirts is 2 to 5 business days after payment confirmation and final artwork approval. Bulk orders of hundreds of pieces typically take 7–14 business days.'
+    },
+    highlights: {
+      id: ['Standar: 2–5 Hari Kerja', 'Partai Besar: 7–14 Hari', 'Tepat Waktu Sesuai Deadline'],
+      en: ['Standard: 2–5 Business Days', 'Bulk: 7–14 Business Days', 'On-Time Delivery']
+    },
+  },
+  {
+    id: 6,
+    categoryKey: 'Harga & Pengiriman',
+    icon: Truck,
+    question: {
+      id: 'Bagaimana cara pemesanan, pembayaran, dan pengirimannya?',
+      en: 'How do ordering, payment, and delivery work?'
+    },
+    answer: {
+      id: 'Pemesanan bisa dilakukan 100% online di website: pilih layanan, atur konfigurasi kaos, pilih jumlah & ukuran, upload/buat desain, lalu checkout dengan opsi DP 50% atau bayar lunas. Pesanan dapat diambil langsung di workshop Cikarang atau dikirim via kurir ke Jabodetabek dan seluruh Indonesia.',
+      en: 'Orders can be placed 100% online: select service, configure apparel, choose sizes & quantities, upload/generate design, and checkout with 50% deposit or full payment. Pick up at our Cikarang workshop or ship nationwide.'
+    },
+    highlights: {
+      id: ['Pesan 100% Online', 'Bisa DP 50% atau Lunas', 'Ambil di Toko / Kirim Kurir'],
+      en: ['100% Online Order', '50% DP or Full Payment', 'Pickup / Nationwide Shipping']
     },
   },
 ];
@@ -383,7 +197,7 @@ function FAQItem({ faq, isOpen, onToggle, language, isLight }) {
         aria-expanded={isOpen}
       >
         <div className="min-w-0 flex-1">
-          <h3 className={`text-sm sm:text-base font-normal leading-snug m-0 transition-colors ${
+          <h3 className={`font-sans tracking-normal [word-spacing:normal] text-sm sm:text-[15px] font-semibold leading-snug m-0 transition-colors ${
             isLight ? 'text-slate-900 group-hover:text-primary' : 'text-zinc-100 group-hover:text-primary'
           }`}>
             {question}
@@ -448,6 +262,7 @@ export default function LandingPage() {
   const setStep = useOrderStore((s) => s.setStep);
 
   const handleSelectService = (service) => {
+    if (isServiceComingSoon(service)) return;
     selectService(service);
     const sName = (service.name || '').toLowerCase();
     const isKaos = sName.includes('kaos');
@@ -464,7 +279,6 @@ export default function LandingPage() {
   const [testimonials, setTestimonials] = useState([]);
   const [loading, setLoading] = useState(true);
   const [openFAQ, setOpenFAQ] = useState(1);
-  const [faqCategory, setFaqCategory] = useState('all');
   const [faqSearch, setFaqSearch] = useState('');
 
   const steps = useMemo(() => [
@@ -475,29 +289,16 @@ export default function LandingPage() {
     { num: '05', icon: 'check-circle', title: t('steps.step5Title', 'Pemesanan & Produksi'), desc: t('steps.step5Desc', 'Konfirmasi pesanan dengan opsi pembayaran fleksibel (DP 50% / Lunas), diproduksi rapi dan dikirim aman.') },
   ], [t]);
 
-  const categories = useMemo(() => [
-    { id: 'all', label: t('faq.tabs.all', 'Semua'), count: FAQ_DATA.length },
-    { id: 'Layanan Cikarang', label: isEn ? 'Cikarang' : 'Layanan Cikarang', count: FAQ_DATA.filter(f => f.categoryKey === 'Layanan Cikarang').length },
-    { id: 'Pemesanan', label: t('faq.tabs.order', 'Pemesanan'), count: FAQ_DATA.filter(f => f.categoryKey === 'Pemesanan').length },
-    { id: 'Teknik Sablon', label: t('faq.tabs.technique', 'Teknik Sablon'), count: FAQ_DATA.filter(f => f.categoryKey === 'Teknik Sablon').length },
-    { id: 'Konveksi', label: isEn ? 'Garment' : 'Konveksi Kaos', count: FAQ_DATA.filter(f => f.categoryKey === 'Konveksi').length },
-    { id: 'Desain & Konsultasi', label: isEn ? 'Design' : 'Desain & AI', count: FAQ_DATA.filter(f => f.categoryKey === 'Desain & Konsultasi').length },
-    { id: 'Harga & Biaya', label: isEn ? 'Pricing' : 'Harga', count: FAQ_DATA.filter(f => f.categoryKey === 'Harga & Biaya').length },
-    { id: 'Harga & Pengiriman', label: isEn ? 'Shipping' : 'Pengiriman', count: FAQ_DATA.filter(f => f.categoryKey === 'Harga & Pengiriman').length },
-  ], [t, isEn]);
-
   const filteredFAQs = useMemo(() => {
     return FAQ_DATA.filter((faq) => {
-      const matchCat = faqCategory === 'all' || faq.categoryKey === faqCategory;
       const q = (isEn ? faq.question.en : faq.question.id).toLowerCase();
       const a = (isEn ? faq.answer.en : faq.answer.id).toLowerCase();
       const hl = (isEn ? faq.highlights.en : faq.highlights.id).join(' ').toLowerCase();
       const s = faqSearch.toLowerCase().trim();
 
-      const matchSearch = !s || q.includes(s) || a.includes(s) || hl.includes(s);
-      return matchCat && matchSearch;
+      return !s || q.includes(s) || a.includes(s) || hl.includes(s);
     });
-  }, [faqCategory, faqSearch, isEn]);
+  }, [faqSearch, isEn]);
 
   useEffect(() => {
     Promise.all([
@@ -521,25 +322,25 @@ export default function LandingPage() {
       <Navbar />
 
       {/* ==================== HERO SECTION ==================== */}
-      <section className="relative min-h-[90vh] flex items-center overflow-hidden pt-10 pb-20 px-[5%]">
+      <section className="relative min-h-[calc(100vh-76px)] flex items-center overflow-hidden py-10 sm:py-12 lg:py-14 px-[5%]">
         {/* Ambient Decorative Neon Glows */}
         <div className="pointer-events-none absolute top-1/4 -left-32 w-96 h-96 bg-primary/20 rounded-full blur-[120px]" />
         <div className="pointer-events-none absolute top-1/3 -right-32 w-96 h-96 bg-purple-600/15 rounded-full blur-[120px]" />
         <div className="pointer-events-none absolute -bottom-20 left-1/2 -translate-x-1/2 w-[600px] h-40 bg-primary/10 rounded-full blur-[90px]" />
 
         <div className="relative z-10 w-full max-w-7xl mx-auto">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
 
             {/* KIRI: TEKS & CTA */}
-            <div className="lg:col-span-7 space-y-6 text-left">
+            <div className="lg:col-span-7 space-y-5 text-left">
               <ScrollReveal direction="up" delay={200}>
                 {isEn ? (
-                  <h1 className="font-heading text-[clamp(28px,6.5vw,90px)] leading-[0.96] tracking-wide sm:tracking-wider text-white m-0">
+                  <h1 className="font-heading text-[clamp(26px,3.2vw,42px)] leading-[1.06] tracking-wide text-white m-0">
                     CUSTOM APPAREL <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary via-[#ff60a8] to-primary">&amp; GARMENT</span><br />
                     BRING YOUR DESIGNS TO LIFE
                   </h1>
                 ) : (
-                  <h1 className="font-heading text-[clamp(28px,6.5vw,90px)] leading-[0.96] tracking-wide sm:tracking-wider text-white m-0">
+                  <h1 className="font-heading text-[clamp(26px,3.2vw,42px)] leading-[1.06] tracking-wide text-white m-0">
                     KONVEKSI &amp; <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary via-[#ff60a8] to-primary">CUSTOM APPAREL</span><br />
                     UNTUK WUJUDKAN DESAINMU
                   </h1>
@@ -547,18 +348,18 @@ export default function LandingPage() {
               </ScrollReveal>
 
               <ScrollReveal direction="blur" delay={400}>
-                <p className="text-zinc-300 text-sm sm:text-lg leading-relaxed max-w-xl">
+                <p className="text-zinc-300 text-xs sm:text-sm leading-relaxed max-w-lg">
                   {t('hero.subtitle', 'Pesan kaos dan produk apparel kustom dengan proses desain interaktif, visualisasi mockup 3D, serta pengerjaan produksi terstandarisasi dalam satu platform.')}
                 </p>
               </ScrollReveal>
 
               <ScrollReveal direction="up" delay={550}>
-                <div className="flex items-center gap-3 sm:gap-4 flex-wrap pt-2">
-                  <Link to="/pesan" className="btn-gradient-primary text-xs sm:text-sm font-bold tracking-wider py-3.5 px-6 sm:px-8 shadow-lg shadow-primary/30 hover:scale-105 active:scale-95 transition-transform">
+                <div className="flex items-center gap-3 flex-wrap pt-1">
+                  <Link to="/layanan" className="btn-gradient-primary text-xs sm:text-[13px] font-bold tracking-wider py-3 px-6 shadow-lg shadow-primary/30 hover:scale-105 active:scale-95 transition-transform">
                     <span>{isEn ? 'Start Custom Apparel' : 'Mulai Custom Apparel'}</span>
                     <ArrowRight className="w-4 h-4" />
                   </Link>
-                  <Link to="/design-studio" className="btn-glass text-xs sm:text-sm font-semibold tracking-wider py-3.5 px-5 sm:px-6 hover:border-primary/50 transition-all">
+                  <Link to="/design-studio" className="btn-glass text-xs sm:text-[13px] font-semibold tracking-wider py-3 px-5 hover:border-primary/50 transition-all">
                     <Zap className="w-4 h-4 text-primary" />
                     <span>{t('nav.studio', isEn ? 'Design Studio' : 'Studio Desain')}</span>
                   </Link>
@@ -567,18 +368,18 @@ export default function LandingPage() {
 
               {/* STATS BADGES */}
               <ScrollReveal direction="up" delay={700}>
-                <div className="pt-6 grid grid-cols-3 gap-2 sm:gap-3 max-w-md">
-                  <div className="p-2 sm:p-3 rounded-2xl bg-white/[0.04] border border-white/10 text-center backdrop-blur-md">
-                    <p className="font-heading text-xl sm:text-2xl md:text-3xl text-primary leading-none">3.000+</p>
-                    <p className="text-[9px] sm:text-[10px] md:text-xs text-zinc-400 uppercase tracking-wider mt-1">{isEn ? 'Orders Done' : 'Pesanan Selesai'}</p>
+                <div className="pt-3 grid grid-cols-3 gap-2.5 sm:gap-3 max-w-md">
+                  <div className="p-2.5 sm:p-3 rounded-2xl bg-white/[0.04] border border-white/10 text-center backdrop-blur-md">
+                    <p className="font-heading text-lg sm:text-xl text-primary leading-none">3.000+</p>
+                    <p className="text-[9px] sm:text-[11px] text-zinc-400 uppercase tracking-wider mt-1">{isEn ? 'Orders Done' : 'Pesanan Selesai'}</p>
                   </div>
-                  <div className="p-2 sm:p-3 rounded-2xl bg-white/[0.04] border border-white/10 text-center backdrop-blur-md">
-                    <p className="font-heading text-xl sm:text-2xl md:text-3xl text-primary leading-none">99%</p>
-                    <p className="text-[9px] sm:text-[10px] md:text-xs text-zinc-400 uppercase tracking-wider mt-1">{isEn ? 'Satisfied' : 'Puas & Repeat'}</p>
+                  <div className="p-2.5 sm:p-3 rounded-2xl bg-white/[0.04] border border-white/10 text-center backdrop-blur-md">
+                    <p className="font-heading text-lg sm:text-xl text-primary leading-none">99%</p>
+                    <p className="text-[9px] sm:text-[11px] text-zinc-400 uppercase tracking-wider mt-1">{isEn ? 'Satisfied' : 'Puas & Repeat'}</p>
                   </div>
-                  <div className="p-2 sm:p-3 rounded-2xl bg-white/[0.04] border border-white/10 text-center backdrop-blur-md">
-                    <p className="font-heading text-xl sm:text-2xl md:text-3xl text-primary leading-none">{isEn ? '5 YRS' : '5 TH'}</p>
-                    <p className="text-[9px] sm:text-[10px] md:text-xs text-zinc-400 uppercase tracking-wider mt-1">{isEn ? 'Experience' : 'Pengalaman'}</p>
+                  <div className="p-2.5 sm:p-3 rounded-2xl bg-white/[0.04] border border-white/10 text-center backdrop-blur-md">
+                    <p className="font-heading text-lg sm:text-xl text-primary leading-none">{isEn ? '5 YRS' : '5 TH'}</p>
+                    <p className="text-[9px] sm:text-[11px] text-zinc-400 uppercase tracking-wider mt-1">{isEn ? 'Experience' : 'Pengalaman'}</p>
                   </div>
                 </div>
               </ScrollReveal>
@@ -599,7 +400,7 @@ export default function LandingPage() {
       <div className="relative py-4 bg-gradient-to-r from-primary via-[#ff58a0] to-primary overflow-hidden shadow-lg">
         <div className="flex w-[200%] animate-[marquee_25s_linear_infinite] whitespace-nowrap">
           {[...currentMarquee, ...currentMarquee].map((item, i) => (
-            <span key={i} className="inline-flex items-center gap-4 mx-6 text-white font-heading text-xl sm:text-2xl tracking-[2px]">
+            <span key={i} className="inline-flex items-center gap-4 mx-6 text-white font-heading text-sm sm:text-base tracking-[1.5px]">
               <span>{item}</span>
               <span className="text-white/60 text-sm">&#10022;</span>
             </span>
@@ -615,11 +416,11 @@ export default function LandingPage() {
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 border border-primary/20 text-primary text-xs font-bold uppercase tracking-wider mb-3">
                 {isEn ? 'Services & Production' : 'Layanan & Produksi'}
               </div>
-              <h2 className="font-heading text-4xl sm:text-6xl text-white tracking-wide leading-tight">
+              <h2 className="font-heading text-2xl sm:text-3xl lg:text-[34px] text-white tracking-wide leading-tight">
                 {isEn ? 'CUSTOM APPAREL & PRODUCTION SERVICES' : 'LAYANAN KONVEKSI & PRODUKSI APPAREL CIKARANG'}
               </h2>
               <div className="w-16 h-1 bg-gradient-to-r from-primary to-[#ff60a8] rounded-full mx-auto my-4" />
-              <p className="text-zinc-400 text-sm sm:text-base leading-relaxed">
+              <p className="text-zinc-400 text-xs sm:text-sm leading-relaxed">
                 {isEn
                   ? 'Four precision apparel production and printing services in Cikarang area tailored for corporate uniforms, community merchandise, clothing brands, and custom orders.'
                   : 'Layanan konveksi apparel dan cetak sablon presisi di area Cikarang untuk kebutuhan seragam kerja, merchandise komunitas, brand apparel, hingga pesanan kustom satuan.'}
@@ -633,6 +434,7 @@ export default function LandingPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
               {services.map((service, index) => {
                 const sName = (service.name || '').toLowerCase();
+                const comingSoon = isServiceComingSoon(service);
                 const rawUnit = sName.includes('banner') ? 'm²' : sName.includes('stiker') ? 'lbr' : 'pcs';
                 const unit = isEn ? (rawUnit === 'm²' ? 'sqm' : rawUnit === 'lbr' ? 'sheet' : 'pcs') : rawUnit;
                 const minOrder = service.minimum_order || 1;
@@ -643,30 +445,47 @@ export default function LandingPage() {
                 return (
                   <ScrollReveal key={service.id} direction="up" delay={index * 100}>
                     <div 
-                      onClick={() => handleSelectService(service)}
-                      className="group relative h-full flex flex-col justify-between rounded-3xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/10 hover:border-primary/50 transition-all duration-300 shadow-xl hover:-translate-y-2 hover:shadow-[0_20px_40px_rgba(236,74,150,0.18)] overflow-hidden cursor-pointer"
+                      onClick={() => !comingSoon && handleSelectService(service)}
+                      aria-disabled={comingSoon}
+                      className={`group relative h-full flex flex-col justify-between rounded-3xl border transition-all duration-300 shadow-xl overflow-hidden ${
+                        comingSoon
+                          ? 'bg-white/[0.02] border-white/10 opacity-80 cursor-not-allowed select-none'
+                          : 'bg-white/[0.03] hover:bg-white/[0.06] border-white/10 hover:border-primary/50 hover:-translate-y-2 hover:shadow-[0_20px_40px_rgba(236,74,150,0.18)] cursor-pointer'
+                      }`}
                     >
                       {/* Image Banner with Floating Icon */}
                       <div className="relative w-full h-44 sm:h-48 overflow-hidden bg-black/40">
                         <img
                           src={getServiceImage(service)}
                           alt={service.name}
-                          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                          className={`w-full h-full object-cover transition-transform duration-500 ${
+                            comingSoon ? 'grayscale-[45%] brightness-75' : 'group-hover:scale-105'
+                          }`}
                           loading="lazy"
                         />
                         <div className="absolute inset-0 bg-gradient-to-t from-[#150d1a] via-[#150d1a]/25 to-transparent pointer-events-none" />
 
                         {/* Floating Service Icon */}
-                        <div className="absolute top-3 left-3 w-10 h-10 rounded-xl bg-black/60 border border-white/20 backdrop-blur-md flex items-center justify-center text-primary group-hover:bg-primary group-hover:text-white transition-all duration-300 shadow-md">
+                        <div className={`absolute top-3 left-3 w-10 h-10 rounded-xl bg-black/60 border border-white/20 backdrop-blur-md flex items-center justify-center transition-all duration-300 shadow-md ${
+                          comingSoon ? 'text-zinc-400' : 'text-primary group-hover:bg-primary group-hover:text-white'
+                        }`}>
                           <ServiceIcon name={service.name} size={20} />
                         </div>
 
-                        {/* Index Number */}
-                        <div className="absolute top-3 right-3 px-2.5 py-1 rounded-lg bg-black/60 border border-white/15 backdrop-blur-md">
-                          <span className="font-mono text-xs font-bold text-white/70 group-hover:text-primary transition-colors">
-                            {String(index + 1).padStart(2, '0')}
-                          </span>
-                        </div>
+                        {/* Index Number or Coming Soon Badge */}
+                        {comingSoon ? (
+                          <div className="absolute top-3 right-3 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/40 backdrop-blur-md shadow-md">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                              Coming Soon
+                            </span>
+                          </div>
+                        ) : (
+                          <div className="absolute top-3 right-3 px-2.5 py-1 rounded-lg bg-black/60 border border-white/15 backdrop-blur-md">
+                            <span className="font-mono text-xs font-bold text-white/70 group-hover:text-primary transition-colors">
+                              {String(index + 1).padStart(2, '0')}
+                            </span>
+                          </div>
+                        )}
                       </div>
 
                       {/* Card Content */}
@@ -676,9 +495,16 @@ export default function LandingPage() {
                             <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-white/5 border border-white/10 text-primary">
                               {service.pricing_type === 'tiered' ? (isEn ? 'Wholesale Price' : 'Harga Grosir') : (isEn ? 'Fixed Price' : 'Harga Tetap')}
                             </span>
+                            {comingSoon && (
+                              <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-400/30 text-amber-300">
+                                Coming Soon
+                              </span>
+                            )}
                           </div>
 
-                          <h3 className="font-heading text-2xl text-white tracking-wide mb-2 group-hover:text-primary transition-colors">
+                          <h3 className={`font-heading text-lg sm:text-xl tracking-wide mb-2 transition-colors ${
+                            comingSoon ? 'text-white/80' : 'text-white group-hover:text-primary'
+                          }`}>
                             {td(service.name)}
                           </h3>
                           <p className="text-zinc-400 text-xs sm:text-[13px] leading-relaxed line-clamp-3 mb-5">
@@ -694,22 +520,32 @@ export default function LandingPage() {
                             </span>
                           </div>
                           <div className="flex items-baseline gap-1 mb-4">
-                            <span className="text-primary font-bold text-2xl font-mono">
+                            <span className={`font-bold text-lg sm:text-xl font-mono ${comingSoon ? 'text-zinc-400' : 'text-primary'}`}>
                               {startingPrice}
                             </span>
                             <span className="text-zinc-400 text-xs font-medium">/ {unit}</span>
                           </div>
 
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleSelectService(service);
-                            }}
-                            className="block w-full py-2.5 rounded-xl text-center text-xs font-bold uppercase tracking-wider text-white bg-white/5 hover:bg-primary border border-white/15 hover:border-primary transition-all duration-200 no-underline shadow-md hover:shadow-primary/25 cursor-pointer"
-                          >
-                            {isEn ? 'Order Now' : 'Pesan Sekarang'}
-                          </button>
+                          {comingSoon ? (
+                            <button
+                              type="button"
+                              disabled
+                              className="block w-full py-2.5 rounded-xl text-center text-xs font-bold uppercase tracking-wider text-amber-300/90 bg-amber-500/10 border border-amber-400/25 cursor-not-allowed select-none"
+                            >
+                              Coming Soon
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleSelectService(service);
+                              }}
+                              className="block w-full py-2.5 rounded-xl text-center text-xs font-bold uppercase tracking-wider text-white bg-white/5 hover:bg-primary border border-white/15 hover:border-primary transition-all duration-200 no-underline shadow-md hover:shadow-primary/25 cursor-pointer"
+                            >
+                              {isEn ? 'Order Now' : 'Pesan Sekarang'}
+                            </button>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -729,46 +565,91 @@ export default function LandingPage() {
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 border border-primary/20 text-primary text-xs font-bold uppercase tracking-wider mb-3">
                 {t('steps.badge', 'Praktis & Terstruktur')}
               </div>
-              <h2 className="font-heading text-4xl sm:text-6xl text-white tracking-wide leading-tight">
+              <h2 className="font-heading text-2xl sm:text-3xl lg:text-[34px] text-white tracking-wide leading-tight">
                 {t('steps.title', 'CARA PEMESANAN')}
               </h2>
               <div className="w-16 h-1 bg-gradient-to-r from-primary to-[#ff60a8] rounded-full mx-auto my-4" />
-              <p className="text-zinc-400 text-sm sm:text-base leading-relaxed">
+              <p className="text-zinc-400 text-xs sm:text-sm leading-relaxed">
                 {t('steps.subtitle', 'Alur praktis dari pemilihan apparel, eksplorasi konsep desain, simulasi mockup, hingga pakaian siap diproduksi.')}
               </p>
             </ScrollReveal>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-            {steps.map((step, i) => (
-              <ScrollReveal key={step.num} direction="up" delay={i * 100}>
-                <div className="relative h-full p-6 rounded-3xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/10 hover:border-primary/40 transition-all duration-300 flex flex-col justify-between group">
-                  <div>
-                    {/* STEP NUMBER & ICON */}
-                    <div className="flex items-center justify-between mb-4">
-                      <span className="font-heading text-4xl text-primary/30 group-hover:text-primary transition-colors">
-                        {step.num}
-                      </span>
-                      <div className="w-10 h-10 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-primary group-hover:scale-110 transition-transform">
-                        <Icon name={step.icon} size={20} />
+          <div className="relative grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-5">
+            {/* Desktop connecting flow rail */}
+            <div
+              aria-hidden="true"
+              className="hidden lg:block absolute top-1/2 left-[8%] right-[8%] h-[2px] -translate-y-1/2 bg-gradient-to-r from-primary/20 via-primary/50 to-emerald-400/40 pointer-events-none z-0"
+            />
+
+            {steps.map((step, i) => {
+              const isLast = i === steps.length - 1;
+              return (
+                <ScrollReveal key={step.num} direction="up" delay={i * 100} className="relative z-10 h-full">
+                  <div className="relative h-full flex flex-col">
+                    <div className="relative flex-1 p-6 rounded-3xl bg-[#180f1f]/95 hover:bg-[#1f1328] border border-white/10 hover:border-primary/50 transition-all duration-300 flex flex-col justify-between group shadow-xl hover:shadow-primary/15">
+                      <div>
+                        {/* STEP NUMBER & ICON */}
+                        <div className="flex items-center justify-between mb-4">
+                          <span className="font-heading text-2xl sm:text-3xl text-primary/35 group-hover:text-primary transition-colors">
+                            {step.num}
+                          </span>
+                          <div className="w-10 h-10 rounded-xl bg-white/5 border border-white/10 group-hover:border-primary/40 flex items-center justify-center text-primary group-hover:scale-110 transition-all">
+                            <Icon name={step.icon} size={20} />
+                          </div>
+                        </div>
+
+                        <h3 className="font-heading text-base sm:text-lg text-white tracking-wide mb-2 group-hover:text-primary transition-colors">
+                          {step.title}
+                        </h3>
+                        <p className="text-zinc-400 text-xs leading-relaxed">
+                          {step.desc}
+                        </p>
+                      </div>
+
+                      <div className="mt-6 pt-3 border-t border-white/5 flex items-center justify-between text-[10px] uppercase tracking-widest">
+                        <span className="text-zinc-400 font-semibold">
+                          {isEn ? 'Step' : 'Tahap'} {i + 1}
+                        </span>
+                        {isLast ? (
+                          <span className="inline-flex items-center gap-1 text-emerald-400 font-bold">
+                            <Check className="w-3 h-3 stroke-[2.5]" />
+                            {isEn ? 'Done' : 'Selesai'}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-primary/80 group-hover:text-primary group-hover:translate-x-0.5 transition-all font-bold">
+                            <span>{isEn ? 'Next' : 'Lanjut'}</span>
+                            <ArrowRight className="w-3 h-3" />
+                          </span>
+                        )}
                       </div>
                     </div>
 
-                    <h3 className="font-heading text-xl text-white tracking-wide mb-2 group-hover:text-primary transition-colors">
-                      {step.title}
-                    </h3>
-                    <p className="text-zinc-400 text-xs leading-relaxed">
-                      {step.desc}
-                    </p>
-                  </div>
+                    {/* Desktop Flow Arrow Connector between cards */}
+                    {!isLast && (
+                      <div
+                        aria-hidden="true"
+                        className="hidden lg:flex items-center justify-center absolute top-1/2 -right-4.5 -translate-y-1/2 z-20 w-7 h-7 rounded-full bg-gradient-to-br from-primary to-[#ff60a8] text-white shadow-[0_0_16px_rgba(236,74,150,0.55)] ring-4 ring-[#120b16] pointer-events-none"
+                      >
+                        <ArrowRight className="w-3.5 h-3.5 stroke-[2.5]" />
+                      </div>
+                    )}
 
-                  <div className="mt-6 pt-3 border-t border-white/5 flex items-center gap-1.5 text-[10px] text-zinc-400 uppercase tracking-widest">
-                    <span>{isEn ? 'Step' : 'Tahap'} {i + 1}</span>
-                    <ArrowRight className="w-3 h-3 text-primary" />
+                    {/* Mobile Flow Down-Arrow Connector between stacked cards */}
+                    {!isLast && (
+                      <div
+                        aria-hidden="true"
+                        className="flex sm:hidden items-center justify-center pt-3 -mb-1 pointer-events-none"
+                      >
+                        <div className="w-7 h-7 rounded-full bg-gradient-to-br from-primary to-[#ff60a8] text-white flex items-center justify-center shadow-[0_0_12px_rgba(236,74,150,0.45)]">
+                          <ArrowDown className="w-3.5 h-3.5 stroke-[2.5]" />
+                        </div>
+                      </div>
+                    )}
                   </div>
-                </div>
-              </ScrollReveal>
-            ))}
+                </ScrollReveal>
+              );
+            })}
           </div>
         </div>
       </section>
@@ -787,7 +668,7 @@ export default function LandingPage() {
                 <MapPin size={13} className="text-primary" />
                 <span>{isEn ? 'Cikarang Custom Apparel & Screen Printing' : 'Konveksi & Sablon Cikarang'}</span>
               </div>
-              <h2 className="font-heading text-3xl sm:text-5xl lg:text-6xl text-white tracking-wide leading-tight">
+              <h2 className="font-heading text-2xl sm:text-3xl lg:text-[34px] text-white tracking-wide leading-tight">
                 {isEn ? (
                   <>CIKARANG GARMENT &amp; PRINTING FOR <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary via-[#ff60a8] to-primary">CUSTOM APPAREL</span></>
                 ) : (
@@ -795,7 +676,7 @@ export default function LandingPage() {
                 )}
               </h2>
               <div className="w-20 h-1 bg-gradient-to-r from-primary to-[#ff60a8] rounded-full mx-auto my-4" />
-              <p className="text-zinc-300 text-sm sm:text-base leading-relaxed">
+              <p className="text-zinc-300 text-xs sm:text-sm leading-relaxed">
                 {isEn
                   ? 'Dreamcatcher is a modern custom apparel and garment printing platform serving Cikarang and Bekasi. We combine digital design exploration, 3D mockup previews, and standardized production for single orders, community merch, and corporate workwear.'
                   : 'Dreamcatcher hadir sebagai platform konveksi apparel dan cetak sablon di Cikarang. Kami menggabungkan kemudahan eksplorasi desain digital, visualisasi mockup 3D, dan pengerjaan produksi terstandarisasi untuk kebutuhan apparel satuan, komunitas, hingga seragam perusahaan.'}
@@ -811,7 +692,7 @@ export default function LandingPage() {
                   <div className="w-12 h-12 rounded-2xl bg-primary/15 border border-primary/30 flex items-center justify-center text-primary mb-4 group-hover:scale-110 transition-transform">
                     <Layers size={24} />
                   </div>
-                  <h3 className="font-heading text-xl text-white tracking-wide mb-2 group-hover:text-primary transition-colors">
+                  <h3 className="font-heading text-base sm:text-lg text-white tracking-wide mb-2 group-hover:text-primary transition-colors">
                     {isEn ? 'DTF & Distro Plastisol' : 'Sablon DTF & Plastisol Distro'}
                   </h3>
                   <p className="text-zinc-400 text-xs sm:text-[13px] leading-relaxed">
@@ -834,7 +715,7 @@ export default function LandingPage() {
                   <div className="w-12 h-12 rounded-2xl bg-primary/15 border border-primary/30 flex items-center justify-center text-primary mb-4 group-hover:scale-110 transition-transform">
                     <Shirt size={24} />
                   </div>
-                  <h3 className="font-heading text-xl text-white tracking-wide mb-2 group-hover:text-primary transition-colors">
+                  <h3 className="font-heading text-base sm:text-lg text-white tracking-wide mb-2 group-hover:text-primary transition-colors">
                     {isEn ? 'Corporate & Community Garments' : 'Konveksi Komunitas & Perusahaan'}
                   </h3>
                   <p className="text-zinc-400 text-xs sm:text-[13px] leading-relaxed">
@@ -857,7 +738,7 @@ export default function LandingPage() {
                   <div className="w-12 h-12 rounded-2xl bg-primary/15 border border-primary/30 flex items-center justify-center text-primary mb-4 group-hover:scale-110 transition-transform">
                     <Award size={24} />
                   </div>
-                  <h3 className="font-heading text-xl text-white tracking-wide mb-2 group-hover:text-primary transition-colors">
+                  <h3 className="font-heading text-base sm:text-lg text-white tracking-wide mb-2 group-hover:text-primary transition-colors">
                     {isEn ? 'Premium 100% Combed Cotton' : 'Bahan Katun Combed Premium'}
                   </h3>
                   <p className="text-zinc-400 text-xs sm:text-[13px] leading-relaxed">
@@ -880,7 +761,7 @@ export default function LandingPage() {
                   <div className="w-12 h-12 rounded-2xl bg-primary/15 border border-primary/30 flex items-center justify-center text-primary mb-4 group-hover:scale-110 transition-transform">
                     <Clock size={24} />
                   </div>
-                  <h3 className="font-heading text-xl text-white tracking-wide mb-2 group-hover:text-primary transition-colors">
+                  <h3 className="font-heading text-base sm:text-lg text-white tracking-wide mb-2 group-hover:text-primary transition-colors">
                     {isEn ? 'Fast Production & 100% Guarantee' : 'Produksi Cepat & Garansi 100%'}
                   </h3>
                   <p className="text-zinc-400 text-xs sm:text-[13px] leading-relaxed">
@@ -907,7 +788,7 @@ export default function LandingPage() {
                     <MapPin size={16} />
                     <span>{isEn ? 'Coverage & Service Areas' : 'Wilayah Jangkauan Layanan Sablon Cikarang'}</span>
                   </div>
-                  <h3 className="font-heading text-2xl sm:text-3xl text-white tracking-wide">
+                  <h3 className="font-heading text-xl sm:text-2xl text-white tracking-wide">
                     {isEn
                       ? 'Serving Cikarang, Industrial Parks & Bekasi Regency'
                       : 'Melayani Pemesanan se-Cikarang, Kawasan Industri & Sekitarnya'}
@@ -945,7 +826,7 @@ export default function LandingPage() {
 
                 <div className="lg:col-span-4 flex flex-col sm:flex-row lg:flex-col gap-3 justify-center">
                   <Link
-                    to="/pesan"
+                    to="/layanan/kaos"
                     className="btn-gradient-primary py-3.5 px-6 text-xs font-bold tracking-wider text-center shadow-lg shadow-primary/25 hover:scale-105 transition-transform"
                   >
                     <span>{isEn ? 'Order Custom T-Shirts' : 'Mulai Pesan Kaos Custom'}</span>
@@ -995,54 +876,6 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* ==================== SPOTLIGHT: AI DESIGN STUDIO ==================== */}
-      <section className="px-[5%] py-20 relative bg-gradient-to-b from-[#150d1a] to-[#120b16]">
-        <div className="max-w-7xl mx-auto">
-          <div className="relative rounded-3xl p-8 sm:p-14 bg-gradient-to-r from-purple-900/30 via-[#2a142b]/60 to-primary/20 border border-primary/30 shadow-[0_20px_50px_rgba(0,0,0,0.6)] overflow-hidden">
-            <div className="pointer-events-none absolute -right-20 -bottom-20 w-80 h-80 bg-primary/25 rounded-full blur-[100px]" />
-
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center relative z-10">
-              <div className="lg:col-span-8 space-y-4">
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/20 border border-primary/40 text-primary text-xs font-bold uppercase tracking-wider">
-                  <Sparkles className="w-3.5 h-3.5 animate-pulse" /> {t('aiSpotlight.badge', 'Fitur Unggulan Eksklusif')}
-                </div>
-                <h2 className="font-heading text-4xl sm:text-6xl text-white tracking-wide leading-tight">
-                  {t('aiSpotlight.title', 'DESAIN SABLON OTOMATIS DENGAN AI')}
-                </h2>
-                <p className="text-zinc-300 text-sm sm:text-base leading-relaxed max-w-2xl">
-                  {t('aiSpotlight.desc', 'Belum punya file desain? Tidak masalah! Chat dengan AI Designer kami, masukkan konsep ide kaos Anda, dan AI akan membuatkan artwork siap sablon resolusi tinggi, lengkap dengan simulasi 3D Mockup dan AR Try-On di tubuh Anda.')}
-                </p>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-4">
-                  <div className="p-3 rounded-2xl bg-black/40 border border-white/10 flex items-center gap-3">
-                    <Zap className="w-5 h-5 text-primary shrink-0" />
-                    <span className="text-xs text-white font-medium">{t('aiSpotlight.feat1', 'Generate Artwork Seketika')}</span>
-                  </div>
-                  <div className="p-3 rounded-2xl bg-black/40 border border-white/10 flex items-center gap-3">
-                    <Eye className="w-5 h-5 text-primary shrink-0" />
-                    <span className="text-xs text-white font-medium">{t('aiSpotlight.feat2', '3D Real-Time Mockup')}</span>
-                  </div>
-                  <div className="p-3 rounded-2xl bg-black/40 border border-white/10 flex items-center gap-3">
-                    <Camera className="w-5 h-5 text-primary shrink-0" />
-                    <span className="text-xs text-white font-medium">{t('aiSpotlight.feat3', 'AR Virtual Camera')}</span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="lg:col-span-4 flex justify-center lg:justify-end">
-                <Link
-                  to="/design-studio"
-                  className="btn-gradient-primary py-4 px-8 text-sm font-bold tracking-wider hover:scale-105 transition-transform"
-                >
-                  <Sparkles className="w-5 h-5" />
-                  <span>{t('aiSpotlight.cta', 'Buka AI Studio Gratis')}</span>
-                </Link>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
       {/* ==================== PORTFOLIO SHOWCASE ==================== */}
       <section id="portfolio" className="px-[5%] py-24 relative bg-[#120b16]">
         <div className="max-w-7xl mx-auto">
@@ -1051,11 +884,11 @@ export default function LandingPage() {
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 border border-primary/20 text-primary text-xs font-bold uppercase tracking-wider mb-3">
                 {t('portfolio.badge', 'Karya Terbaik')}
               </div>
-              <h2 className="font-heading text-4xl sm:text-6xl text-white tracking-wide leading-tight">
+              <h2 className="font-heading text-2xl sm:text-3xl lg:text-[34px] text-white tracking-wide leading-tight">
                 {t('portfolio.title', 'HASIL PORTFOLIO')}
               </h2>
               <div className="w-16 h-1 bg-gradient-to-r from-primary to-[#ff60a8] rounded-full mx-auto my-4" />
-              <p className="text-zinc-400 text-sm sm:text-base leading-relaxed">
+              <p className="text-zinc-400 text-xs sm:text-sm leading-relaxed">
                 {t('portfolio.subtitle', 'Bukti kualitas nyata sablon DTF, plastisol, dan bordir yang telah dipercaya oleh berbagai komunitas dan brand.')}
               </p>
             </ScrollReveal>
@@ -1064,9 +897,7 @@ export default function LandingPage() {
           {loading ? (
             <div className="py-16 flex justify-center"><Spinner size="lg" /></div>
           ) : (
-            <div className="rounded-3xl p-4 sm:p-6 bg-white/[0.02] border border-white/10 shadow-2xl backdrop-blur-md">
-              <PortfolioCarousel portfolios={portfolios} />
-            </div>
+            <PortfolioCarousel portfolios={portfolios} />
           )}
         </div>
       </section>
@@ -1080,15 +911,14 @@ export default function LandingPage() {
         <div className="max-w-7xl mx-auto relative z-10">
           <div className="text-center max-w-2xl mx-auto mb-14">
             <ScrollReveal>
-              <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-primary/10 border border-primary/20 text-primary text-xs font-bold uppercase tracking-wider mb-3">
-                <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
+              <div className="inline-flex items-center px-3.5 py-1 rounded-full bg-primary/10 border border-primary/20 text-primary text-xs font-bold uppercase tracking-wider mb-3">
                 {t('testimonials.badge', 'Kepuasan Pelanggan')}
               </div>
-              <h2 className="font-heading text-4xl sm:text-6xl text-white tracking-wide leading-tight">
+              <h2 className="font-heading text-2xl sm:text-3xl lg:text-[34px] text-white tracking-wide leading-tight">
                 {t('testimonials.title', 'KATA MEREKA')}
               </h2>
               <div className="w-16 h-1 bg-gradient-to-r from-primary to-[#ff60a8] rounded-full mx-auto my-4" />
-              <p className="text-zinc-400 text-sm sm:text-base leading-relaxed">
+              <p className="text-zinc-400 text-xs sm:text-sm leading-relaxed">
                 {t('testimonials.subtitle', 'Ulasan jujur dari pelanggan setia Dreamcatcher tentang kualitas sablon presisi, bahan premium, dan ketepatan waktu kami.')}
               </p>
 
@@ -1104,9 +934,7 @@ export default function LandingPage() {
             </ScrollReveal>
           </div>
 
-          <div className="rounded-3xl p-3 sm:p-6 bg-white/[0.02] border border-white/10 backdrop-blur-md shadow-2xl">
-            <TestimonialCarousel testimonials={testimonials} />
-          </div>
+          <TestimonialCarousel testimonials={testimonials} />
         </div>
       </section>
 
@@ -1124,7 +952,7 @@ export default function LandingPage() {
                 <HelpCircle size={13} className="text-primary" />
                 <span>{t('faq.badge', 'Pusat Bantuan & Pertanyaan')}</span>
               </div>
-              <h2 className={`font-heading text-3xl sm:text-4xl lg:text-5xl font-bold tracking-wide sm:tracking-wider mb-3 ${
+              <h2 className={`font-heading text-2xl sm:text-3xl lg:text-[34px] font-bold tracking-wide sm:tracking-wider mb-3 ${
                 isLight ? 'text-slate-900' : 'text-white'
               }`}>
                 FREQUENTLY ASKED <span className="text-primary">QUESTIONS</span>
@@ -1165,44 +993,6 @@ export default function LandingPage() {
                     </button>
                   )}
                 </div>
-              </div>
-            </ScrollReveal>
-
-            {/* Category Filter Chips */}
-            <ScrollReveal direction="up" delay={150}>
-              <div className="flex flex-wrap items-center justify-center gap-1.5 mt-5">
-                {categories.map((tab) => {
-                  const isActive = faqCategory === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => setFaqCategory(tab.id)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer border flex items-center gap-1.5 ${
-                        isActive
-                          ? isLight
-                            ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
-                            : 'bg-primary text-white border-primary shadow-sm shadow-primary/20'
-                          : isLight
-                            ? 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100 hover:text-slate-900'
-                            : 'bg-white/[0.03] text-zinc-400 border-white/10 hover:border-white/20 hover:text-white hover:bg-white/[0.06]'
-                      }`}
-                    >
-                      <span>{tab.label}</span>
-                      <span
-                        className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-bold ${
-                          isActive
-                            ? 'bg-white/20 text-white'
-                            : isLight
-                            ? 'bg-slate-100 text-slate-600'
-                            : 'bg-white/10 text-zinc-400'
-                        }`}
-                      >
-                        {tab.count}
-                      </span>
-                    </button>
-                  );
-                })}
               </div>
             </ScrollReveal>
           </div>
@@ -1246,7 +1036,6 @@ export default function LandingPage() {
                 type="button"
                 onClick={() => {
                   setFaqSearch('');
-                  setFaqCategory('all');
                 }}
                 className="px-3.5 py-1.5 rounded-xl bg-primary hover:brightness-110 text-white text-xs font-bold transition-all shadow-sm cursor-pointer"
               >
@@ -1277,12 +1066,11 @@ export default function LandingPage() {
                     }`}>
                       {t('faq.helpTitle', 'Butuh Bantuan atau Custom Order Khusus?')}
                     </p>
-                    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${
                       isLight
                         ? 'bg-emerald-50 text-emerald-600 border-emerald-200'
                         : 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
                     }`}>
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                       {t('faq.helpLive', 'Live CS')}
                     </span>
                   </div>
@@ -1312,15 +1100,15 @@ export default function LandingPage() {
       <section className="px-[5%] py-20 relative bg-gradient-to-b from-[#150d1a] to-[#0c070f] text-center">
         <div className="max-w-4xl mx-auto relative rounded-3xl p-10 sm:p-16 bg-gradient-to-r from-primary/20 via-purple-900/20 to-primary/20 border border-primary/40 shadow-2xl backdrop-blur-xl">
           <div className="pointer-events-none absolute inset-0 bg-primary/5 rounded-3xl" />
-          <h2 className="font-heading text-4xl sm:text-6xl text-white tracking-wide mb-4">
+          <h2 className="font-heading text-2xl sm:text-3xl lg:text-[34px] text-white tracking-wide mb-4">
             {t('cta.title', 'WUJUDKAN APPAREL CUSTOM SESUAI KONSEP DESAINMU')}
           </h2>
-          <p className="text-zinc-300 text-sm sm:text-base max-w-xl mx-auto mb-8 leading-relaxed">
+          <p className="text-zinc-300 text-xs sm:text-sm max-w-xl mx-auto mb-8 leading-relaxed">
             {t('cta.subtitle', 'Nikmati kemudahan eksplorasi desain, visualisasi mockup presisi, dan hasil produksi konveksi terpercaya bersama Dreamcatcher.')}
           </p>
           <div className="flex items-center justify-center gap-4 flex-wrap">
             <Link
-              to="/pesan"
+              to="/layanan"
               className="btn-gradient-primary py-4 px-9 text-sm font-bold tracking-wider hover:scale-105 active:scale-95 transition-transform"
             >
               <span>{t('cta.orderBtn', 'Mulai Custom Apparel')}</span>

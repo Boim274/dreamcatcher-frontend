@@ -175,10 +175,7 @@ function DesignSummary({ summary, generating, onGenerate, quota }) {
         onClick={() => setExpanded((v) => !v)}
         className="w-full flex items-center justify-between cursor-pointer select-none"
       >
-        <div className="flex items-center gap-2">
-          <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
-          <p className="text-primary text-xs font-bold tracking-[1px] uppercase">Konsep Desain Final Siap</p>
-        </div>
+        <p className="text-primary text-xs font-bold tracking-[1px] uppercase">Konsep Desain Final Siap</p>
         {expanded ? <ChevronUp className="w-4 h-4 text-primary" /> : <ChevronDown className="w-4 h-4 text-primary" />}
       </button>
 
