@@ -23,8 +23,6 @@ import {
   Lock,
   Menu,
   X,
-  Palette,
-  Ruler,
   MessageSquare,
   Settings,
   Shirt,
@@ -65,8 +63,6 @@ const adminNavSections = [
     items: [
       { to: '/admin/produk', label: 'Produk Apparel', icon: Shirt },
       { to: '/admin/kategori', label: 'Kategori Produk', icon: Tags },
-      { to: '/admin/warna', label: 'Warna Apparel', icon: Palette },
-      { to: '/admin/ukuran', label: 'Ukuran Apparel', icon: Ruler },
     ],
   },
   {
@@ -89,8 +85,6 @@ const pageTitles = {
   '/admin/portfolio': 'Kelola Portofolio Produksi',
   '/admin/produk': 'Kelola Produk Apparel',
   '/admin/kategori': 'Kelola Kategori',
-  '/admin/warna': 'Kelola Warna Apparel',
-  '/admin/ukuran': 'Kelola Ukuran Apparel',
   '/admin/testimoni': 'Kelola Testimoni',
   '/admin/pengaturan': 'Pengaturan',
   '/admin/laporan': 'Laporan',

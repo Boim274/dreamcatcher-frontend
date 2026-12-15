@@ -34,8 +34,6 @@ import PaymentHistoryPage from './pages/admin/PaymentHistoryPage';
 import PortfoliosPage from './pages/admin/PortfoliosPage';
 import ProductsPage from './pages/admin/ProductsPage';
 import CategoriesPage from './pages/admin/CategoriesPage';
-import ColorsPage from './pages/admin/ColorsPage';
-import SizesPage from './pages/admin/SizesPage';
 import TestimonialsPage from './pages/admin/TestimonialsPage';
 import SettingsPage from './pages/admin/SettingsPage';
 import ReportsPage from './pages/admin/ReportsPage';
@@ -219,8 +217,6 @@ function AppContent() {
           <Route path="portfolio" element={<PortfoliosPage />} />
           <Route path="produk" element={<ProductsPage />} />
           <Route path="kategori" element={<CategoriesPage />} />
-          <Route path="warna" element={<ColorsPage />} />
-          <Route path="ukuran" element={<SizesPage />} />
           <Route path="testimoni" element={<TestimonialsPage />} />
           <Route path="pengaturan" element={<SettingsPage />} />
           <Route path="laporan" element={<ReportsPage />} />
