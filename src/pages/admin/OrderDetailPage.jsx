@@ -35,7 +35,9 @@ import {
   Download,
   Loader2,
   Grid,
+  MessageCircle,
 } from 'lucide-react';
+import { useThemeStore } from '../../store/themeStore';
 import { formatRupiah } from '../../utils/formatRupiah';
 import { getImageUrl } from '../../utils/getImageUrl';
 import OptimizedImage from '../../components/ui/OptimizedImage';
@@ -92,21 +94,53 @@ const getTransitionLabel = (fromStatus, toStatus, deliveryMethod) => {
   return transitionLabels[key] || statusConfig[toStatus]?.label || toStatus;
 };
 
-const paymentStatusLabel = {
-  pending: 'Belum Dibayar',
-  waiting_verification: 'Menunggu Verifikasi',
-  dp: 'DP 50%',
-  paid: 'Lunas',
-  rejected: 'Ditolak',
-};
-
 const paymentRowStatusBadge = {
   verified: 'completed',
   pending: 'waiting_payment',
-  paid: 'completed',
-  dp: 'paid',
-  rejected: 'cancelled',
+  paid: 'paid',
+  dp: 'dp',
+  rejected: 'rejected',
 };
+
+function formatAreaLabel(area) {
+  if (!area) return '';
+  return String(area)
+    .replace(/_/g, ' ')
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function formatWhatsappUrl(phone, orderCode, customerName) {
+  if (!phone) return null;
+  const digits = String(phone).replace(/[^0-9]/g, '');
+  if (!digits) return null;
+  const intl = digits.startsWith('0') ? `62${digits.slice(1)}` : digits;
+  const text = `Halo kak ${customerName || ''}, kami dari Dreamcatcher ingin mengonfirmasi pesanan #${orderCode}.`;
+  return `https://wa.me/${intl}?text=${encodeURIComponent(text)}`;
+}
+
+function parseOrderNotes(raw) {
+  if (!raw) return [];
+  return String(raw)
+    .split(/\s*\|\|\s*|\r?\n/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function parseCleanExtraSpecs(item) {
+  if (!item?.variant_label) return [];
+  const parts = String(item.variant_label)
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  return parts.filter((part) => {
+    const lower = part.toLowerCase();
+    if (item.shirt_model && lower.startsWith('model:')) return false;
+    if (item.size && (lower.startsWith('size:') || lower.startsWith('ukuran:'))) return false;
+    if (item.selected_color && lower.startsWith('warna:')) return false;
+    return true;
+  });
+}
 
 function DetailSkeleton() {
   return (
@@ -169,6 +203,8 @@ function getHdDesignUrl(rawUrl) {
 export default function OrderDetailPage() {
   const { id } = useParams();
   const toast = useToast();
+  const { theme } = useThemeStore();
+  const isLight = theme === 'light';
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -400,19 +436,34 @@ export default function OrderDetailPage() {
     order.payment_status === 'waiting_verification' ||
     order.payments?.some((p) => p.payment_status === 'pending');
 
+  const waUrl = formatWhatsappUrl(order.phone, order.order_code, order.customer_name);
+  const parsedNotes = parseOrderNotes(order.notes || order.description);
+  const workflowSteps = [
+    { key: 'pending', label: 'Diterima' },
+    { key: 'waiting_payment', label: 'Pembayaran' },
+    { key: 'waiting_verification', label: 'Verifikasi' },
+    { key: 'processing', label: 'Diproses' },
+    {
+      key: 'ready_for_pickup',
+      label: order.delivery_method === 'pickup' ? 'Siap Diambil' : order.delivery_method === 'delivery' ? 'Dikirim' : 'Siap Ambil/Kirim',
+    },
+    { key: 'completed', label: 'Selesai' },
+  ];
+  const currentStepIdx = workflowSteps.findIndex((s) => s.key === order.status);
+
   return (
     <ErrorBoundary>
-      <div className="space-y-6">
+      <div className="space-y-5">
         <BackLink />
 
         {/* Top Header Banner */}
-        <div className="bg-[#180f1e]/90 backdrop-blur-2xl border border-white/10 rounded-3xl p-5 sm:p-6 shadow-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 text-xs font-medium text-zinc-400 mb-1">
+        <div className="bg-[#180f1e]/90 backdrop-blur-2xl border border-white/10 rounded-3xl p-5 sm:p-6 shadow-2xl flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-2 text-xs font-medium text-zinc-400">
               <Clock size={13} className="text-primary" />
               <span>Dibuat: {new Date(order.created_at).toLocaleString('id-ID', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
               <h1 className="font-heading text-xl sm:text-2xl text-white tracking-[1px]">
                 Detail Pesanan
               </h1>
@@ -429,6 +480,7 @@ export default function OrderDetailPage() {
                   {copied ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
                 </button>
               </div>
+              <StatusBadge status={order.status} deliveryMethod={order.delivery_method} />
             </div>
           </div>
 
@@ -436,26 +488,25 @@ export default function OrderDetailPage() {
             <button
               type="button"
               onClick={() => setShowReceiptModal(true)}
-              className="px-4 py-2.5 rounded-2xl bg-gradient-to-r from-primary to-[#ff60a8] hover:brightness-110 active:scale-95 text-white text-xs font-bold uppercase tracking-wider flex items-center gap-2 shadow-lg shadow-primary/30 transition-all cursor-pointer border-none"
+              className="px-4 py-2.5 rounded-2xl bg-gradient-to-r from-primary to-[#ff60a8] hover:brightness-110 active:scale-95 text-white text-xs font-bold uppercase tracking-wider flex items-center gap-2 shadow-lg shadow-primary/30 transition-all cursor-pointer border-none whitespace-nowrap"
               title="Lihat & Cetak Struk Belanja"
             >
-              <Receipt size={16} />
+              <Receipt size={15} />
               <span>Lihat Struk</span>
             </button>
             <button
               type="button"
               onClick={() => setShowKwitansiModal(true)}
-              className={`px-4 py-2.5 rounded-2xl active:scale-95 text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer ${
+              className={`px-4 py-2.5 rounded-2xl active:scale-95 text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap ${
                 canViewKwitansi(order)
-                  ? 'bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 shadow-lg shadow-emerald-950/30'
+                  ? 'bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 shadow-lg shadow-emerald-950/20'
                   : 'bg-white/5 hover:bg-white/10 border border-white/15 text-zinc-200'
               }`}
               title={canViewKwitansi(order) ? 'Lihat & Unduh Kwitansi Resmi (Lunas)' : 'Preview Kwitansi Pesanan'}
             >
-              <FileText size={16} />
+              <FileText size={15} />
               <span>Lihat Kwitansi</span>
             </button>
-            <StatusBadge status={order.status} deliveryMethod={order.delivery_method} />
             <button
               onClick={() => fetchOrder()}
               className="p-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-300 hover:text-white transition-all cursor-pointer"
@@ -466,151 +517,43 @@ export default function OrderDetailPage() {
           </div>
         </div>
 
-        {/* 2-Column Info: Customer & Payment */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Card 1: Informasi Customer & Pengiriman */}
-          <div className="bg-[#180f1e]/90 backdrop-blur-xl border border-white/10 rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4">
-            <div className="flex items-center gap-2 border-b border-white/10 pb-3">
-              <User size={18} className="text-primary" />
+        {/* Update Status & Workflow Section (Prioritized at top for easy management) */}
+        <div className="bg-[#180f1e]/90 backdrop-blur-xl border border-white/10 rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">
+            <div className="flex items-center gap-2">
+              <Layers size={18} className="text-primary" />
               <h2 className="font-heading text-lg sm:text-xl text-white tracking-wide">
-                Informasi Pemesan & Pengiriman
+                Manajemen Alur Status Pesanan
               </h2>
             </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-black/40 border border-white/5">
-                <div className="w-9 h-9 rounded-xl bg-primary/15 border border-primary/25 flex items-center justify-center text-primary shrink-0">
-                  <User size={16} />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-zinc-400 text-[10px] uppercase font-bold tracking-wider">Nama Pemesan</p>
-                  <p className="font-bold text-white text-sm truncate mt-0.5">{order.customer_name}</p>
-                </div>
+            {!['cancelled', 'cancel_requested'].includes(order.status) && (
+              <div className="flex items-center gap-1.5 overflow-x-auto max-w-full py-0.5">
+                {workflowSteps.map((st, idx) => {
+                  const isDone = currentStepIdx > idx;
+                  const isCurrent = currentStepIdx === idx || (order.status === 'ready_to_process' && st.key === 'waiting_verification');
+                  return (
+                    <div key={st.key} className="flex items-center gap-1.5 shrink-0">
+                      <span
+                        className={`px-2.5 py-1 rounded-full text-[10px] font-bold whitespace-nowrap border ${
+                          isCurrent
+                            ? 'bg-primary text-white border-primary shadow-sm'
+                            : isDone
+                            ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                            : isLight
+                            ? 'bg-slate-100 text-slate-400 border-slate-200'
+                            : 'bg-white/5 text-zinc-500 border-white/10'
+                        }`}
+                      >
+                        {isDone ? '✓ ' : `${idx + 1}. `}{st.label}
+                      </span>
+                      {idx < workflowSteps.length - 1 && (
+                        <span className={`w-3 h-px ${isDone ? 'bg-emerald-400' : isLight ? 'bg-slate-200' : 'bg-white/15'}`} />
+                      )}
+                    </div>
+                  );
+                })}
               </div>
-
-              <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-black/40 border border-white/5">
-                <div className="w-9 h-9 rounded-xl bg-primary/15 border border-primary/25 flex items-center justify-center text-primary shrink-0">
-                  <Phone size={16} />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-zinc-400 text-[10px] uppercase font-bold tracking-wider">No. WhatsApp</p>
-                  <p className="font-bold text-white text-sm truncate mt-0.5">{order.phone || '-'}</p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-black/40 border border-white/5 sm:col-span-2">
-                <div className="w-9 h-9 rounded-xl bg-primary/15 border border-primary/25 flex items-center justify-center text-primary shrink-0">
-                  <Mail size={16} />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-zinc-400 text-[10px] uppercase font-bold tracking-wider">Email Customer</p>
-                  <p className="font-bold text-white text-sm truncate mt-0.5">{order.customer_email || '-'}</p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-black/40 border border-white/5 sm:col-span-2">
-                <div className="w-9 h-9 rounded-xl bg-primary/15 border border-primary/25 flex items-center justify-center text-primary shrink-0">
-                  <Truck size={16} />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-zinc-400 text-[10px] uppercase font-bold tracking-wider">Metode Pengiriman</p>
-                  <p className="font-bold text-white text-sm mt-0.5">
-                    {order.delivery_method === 'pickup' ? '🏬 Ambil Sendiri di Toko' : '🚚 Pengiriman Kurir ke Alamat'}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-black/40 border border-white/5 sm:col-span-2">
-                <div className="w-9 h-9 rounded-xl bg-primary/15 border border-primary/25 flex items-center justify-center text-primary shrink-0">
-                  <MapPin size={16} />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-zinc-400 text-[10px] uppercase font-bold tracking-wider">Alamat Pengiriman</p>
-                  <p className="text-zinc-200 text-xs leading-relaxed mt-0.5 whitespace-pre-wrap">{order.address || '-'}</p>
-                </div>
-              </div>
-
-              {(order.notes || order.description) && (
-                <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-black/40 border border-white/5 sm:col-span-2">
-                  <div className="w-9 h-9 rounded-xl bg-primary/15 border border-primary/25 flex items-center justify-center text-primary shrink-0">
-                    <FileText size={16} />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-zinc-400 text-[10px] uppercase font-bold tracking-wider">Catatan Tambahan</p>
-                    <p className="text-zinc-200 text-xs leading-relaxed mt-0.5 whitespace-pre-wrap">
-                      {order.notes || order.description}
-                    </p>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Card 2: Informasi Pembayaran & Tagihan */}
-          <div className="bg-[#180f1e]/90 backdrop-blur-xl border border-white/10 rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4 flex flex-col justify-between">
-            <div>
-              <div className="flex items-center gap-2 border-b border-white/10 pb-3">
-                <CreditCard size={18} className="text-primary" />
-                <h2 className="font-heading text-lg sm:text-xl text-white tracking-wide">
-                  Informasi Pembayaran
-                </h2>
-              </div>
-
-              <div className="space-y-3 mt-4">
-                <div className="flex items-center justify-between p-3.5 bg-black/40 border border-white/5 rounded-2xl">
-                  <div className="flex items-center gap-2.5">
-                    <CreditCard className="w-5 h-5 text-primary" />
-                    <span className="text-zinc-400 text-xs font-semibold">Status Pembayaran</span>
-                  </div>
-                  <span className="font-bold text-xs uppercase px-2.5 py-1 rounded-xl bg-white/5 text-white border border-white/10">
-                    {paymentStatusLabel[order.payment_status] || order.payment_status}
-                  </span>
-                </div>
-
-                <div className="flex items-center justify-between p-3.5 bg-black/40 border border-white/5 rounded-2xl">
-                  <div className="flex items-center gap-2.5">
-                    <Wallet className="w-5 h-5 text-primary" />
-                    <span className="text-zinc-400 text-xs font-semibold">Total Nilai Tagihan</span>
-                  </div>
-                  <span className="font-bold text-xl text-white font-mono">{formatRupiah(order.total_price)}</span>
-                </div>
-
-                {order.paid_amount > 0 && (
-                  <div className="flex items-center justify-between p-3.5 bg-emerald-500/10 border border-emerald-500/20 rounded-2xl">
-                    <span className="text-emerald-300 text-xs font-semibold">Sudah Terbayar / Terverifikasi</span>
-                    <span className="font-bold text-lg text-emerald-400 font-mono">{formatRupiah(order.paid_amount)}</span>
-                  </div>
-                )}
-
-                {order.remaining_amount > 0 && (
-                  <div className="flex items-center justify-between p-3.5 bg-amber-500/10 border border-amber-500/20 rounded-2xl">
-                    <span className="text-amber-300 text-xs font-semibold">Sisa Tagihan (Pelunasan)</span>
-                    <span className="font-bold text-lg text-amber-400 font-mono">{formatRupiah(order.remaining_amount)}</span>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Link to payment verification if pending */}
-            <div className="pt-3 border-t border-white/10">
-              <Link
-                to="/admin/pembayaran"
-                className="flex items-center justify-between p-3 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 text-white text-xs font-bold transition-all no-underline group"
-              >
-                <span>Buka Menu Verifikasi Pembayaran</span>
-                <ExternalLink size={14} className="group-hover:translate-x-0.5 text-primary transition-transform" />
-              </Link>
-            </div>
-          </div>
-        </div>
-
-        {/* Update Status & Workflow Section */}
-        <div className="bg-[#180f1e]/90 backdrop-blur-xl border border-white/10 rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4">
-          <div className="flex items-center gap-2 border-b border-white/10 pb-3">
-            <Layers size={18} className="text-primary" />
-            <h2 className="font-heading text-lg sm:text-xl text-white tracking-wide">
-              Manajemen Alur Status Pesanan
-            </h2>
+            )}
           </div>
 
           {/* Cancellation Request Alert Box */}
@@ -708,42 +651,247 @@ export default function OrderDetailPage() {
           )}
 
           {/* Step Actions */}
-          <div className="flex flex-wrap items-center gap-3 pt-1">
-            {availableTransitions.map((status) => {
-              const label = getTransitionLabel(order.status, status, order.delivery_method);
-              const requiresDp = ['ready_to_process', 'processing', 'ready_for_pickup', 'completed'].includes(status);
-              const requiresPaid = status === 'completed';
-              const isLockedByPayment = (requiresDp && !hasDpOrPaid) || (requiresPaid && !isFullyPaid);
+          {(availableTransitions.length > 0 || ['completed', 'cancelled'].includes(order.status)) && (
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              {availableTransitions.map((status) => {
+                const label = getTransitionLabel(order.status, status, order.delivery_method);
+                const requiresDp = ['ready_to_process', 'processing', 'ready_for_pickup', 'completed'].includes(status);
+                const requiresPaid = status === 'completed';
+                const isLockedByPayment = (requiresDp && !hasDpOrPaid) || (requiresPaid && !isFullyPaid);
 
-              return (
-                <button
-                  key={status}
-                  onClick={() => updateStatus(status)}
-                  disabled={updating || isLockedByPayment}
-                  title={
-                    isLockedByPayment
-                      ? requiresPaid && hasDpOrPaid
-                        ? 'Menunggu pelunasan pembayaran pelanggan'
-                        : 'Menunggu pembayaran DP atau lunas diverifikasi'
-                      : label
+                return (
+                  <button
+                    key={status}
+                    onClick={() => updateStatus(status)}
+                    disabled={updating || isLockedByPayment}
+                    title={
+                      isLockedByPayment
+                        ? requiresPaid && hasDpOrPaid
+                          ? 'Menunggu pelunasan pembayaran pelanggan'
+                          : 'Menunggu pembayaran DP atau lunas diverifikasi'
+                        : label
+                    }
+                    className={`px-5 py-3 rounded-2xl text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-all ${
+                      isLockedByPayment
+                        ? 'bg-white/5 text-zinc-400 border border-white/10 cursor-not-allowed opacity-75'
+                        : 'border-none bg-gradient-to-r from-primary to-[#ff60a8] hover:brightness-110 active:scale-95 text-white shadow-lg shadow-primary/30 cursor-pointer disabled:opacity-50'
+                    }`}
+                  >
+                    {isLockedByPayment ? <Lock size={15} /> : <CheckCircle2 size={16} />}
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
+
+              {availableTransitions.length === 0 && ['completed', 'cancelled'].includes(order.status) && (
+                <div className="flex items-center gap-2 text-emerald-400 text-xs font-semibold py-1">
+                  <CheckCircle2 size={15} />
+                  <span>
+                    Pesanan telah mencapai status akhir ({statusConfig[order.status]?.label || order.status}).
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* 2-Column Info: Customer & Payment */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
+          {/* Card 1: Informasi Customer & Pengiriman */}
+          <div className="bg-[#180f1e]/90 backdrop-blur-xl border border-white/10 rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4">
+            <div className="flex items-center gap-2 border-b border-white/10 pb-3">
+              <User size={18} className="text-primary" />
+              <h2 className="font-heading text-lg sm:text-xl text-white tracking-wide">
+                Informasi Pemesan & Pengiriman
+              </h2>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-black/40 border border-white/5">
+                <div className="w-9 h-9 rounded-xl bg-primary/15 border border-primary/25 flex items-center justify-center text-primary shrink-0">
+                  <User size={16} />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-zinc-400 text-[10px] uppercase font-bold tracking-wider">Nama Pemesan</p>
+                  <p className="font-bold text-white text-sm truncate mt-0.5">{order.customer_name}</p>
+                </div>
+              </div>
+
+              <div className="flex items-start justify-between gap-2 p-3.5 rounded-2xl bg-black/40 border border-white/5">
+                <div className="flex items-start gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-primary/15 border border-primary/25 flex items-center justify-center text-primary shrink-0">
+                    <Phone size={16} />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-zinc-400 text-[10px] uppercase font-bold tracking-wider">No. WhatsApp</p>
+                    <p className="font-bold text-white text-sm truncate mt-0.5">{order.phone || '-'}</p>
+                  </div>
+                </div>
+                {waUrl && (
+                  <a
+                    href={waUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-400 text-[11px] font-bold no-underline shrink-0 transition-colors"
+                    title="Hubungi customer via WhatsApp"
+                  >
+                    <MessageCircle size={12} />
+                    <span>Chat</span>
+                  </a>
+                )}
+              </div>
+
+              <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-black/40 border border-white/5">
+                <div className="w-9 h-9 rounded-xl bg-primary/15 border border-primary/25 flex items-center justify-center text-primary shrink-0">
+                  <Mail size={16} />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-zinc-400 text-[10px] uppercase font-bold tracking-wider">Email Customer</p>
+                  <p className="font-bold text-white text-xs sm:text-sm truncate mt-0.5">{order.customer_email || '-'}</p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-black/40 border border-white/5">
+                <div className="w-9 h-9 rounded-xl bg-primary/15 border border-primary/25 flex items-center justify-center text-primary shrink-0">
+                  {order.delivery_method === 'pickup' ? <MapPin size={16} /> : <Truck size={16} />}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-zinc-400 text-[10px] uppercase font-bold tracking-wider">Metode Pengiriman</p>
+                  <p className="font-bold text-white text-xs sm:text-sm mt-0.5">
+                    {order.delivery_method === 'pickup' ? 'Ambil Sendiri di Toko' : 'Pengiriman Kurir ke Alamat'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-black/40 border border-white/5 sm:col-span-2">
+                <div className="w-9 h-9 rounded-xl bg-primary/15 border border-primary/25 flex items-center justify-center text-primary shrink-0">
+                  <MapPin size={16} />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-zinc-400 text-[10px] uppercase font-bold tracking-wider">
+                    {order.delivery_method === 'pickup' ? 'Lokasi Pengambilan' : 'Alamat Pengiriman'}
+                  </p>
+                  <p className="text-zinc-200 text-xs leading-relaxed mt-0.5 whitespace-pre-wrap">
+                    {order.delivery_method === 'pickup' && (!order.address || order.address.trim().toLowerCase() === 'oke')
+                      ? 'Diambil langsung di Studio Dreamcatcher'
+                      : order.address || '-'}
+                  </p>
+                </div>
+              </div>
+
+              {parsedNotes.length > 0 && (
+                <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-black/40 border border-white/5 sm:col-span-2">
+                  <div className="w-9 h-9 rounded-xl bg-primary/15 border border-primary/25 flex items-center justify-center text-primary shrink-0">
+                    <FileText size={16} />
+                  </div>
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <p className="text-zinc-400 text-[10px] uppercase font-bold tracking-wider">Catatan Pesanan</p>
+                    <div className="space-y-1.5">
+                      {parsedNotes.map((line, i) => (
+                        <div
+                          key={i}
+                          className={`text-xs leading-relaxed px-2.5 py-1.5 rounded-lg border ${
+                            isLight ? 'bg-white border-slate-200 text-slate-700' : 'bg-white/[0.03] border-white/5 text-zinc-200'
+                          }`}
+                        >
+                          {line}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Card 2: Informasi Pembayaran & Tagihan */}
+          <div className="bg-[#180f1e]/90 backdrop-blur-xl border border-white/10 rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4 flex flex-col justify-between">
+            <div className="space-y-3">
+              <div className="flex items-center gap-2 border-b border-white/10 pb-3">
+                <CreditCard size={18} className="text-primary" />
+                <h2 className="font-heading text-lg sm:text-xl text-white tracking-wide">
+                  Informasi Pembayaran
+                </h2>
+              </div>
+
+              <div className="flex items-center justify-between p-3.5 bg-black/40 border border-white/5 rounded-2xl">
+                <div className="flex items-center gap-2.5">
+                  <CreditCard className="w-5 h-5 text-primary" />
+                  <span className="text-zinc-400 text-xs font-semibold">Status Pembayaran</span>
+                </div>
+                <StatusBadge
+                  status={
+                    order.payment_status === 'pending' || !order.payment_status
+                      ? 'waiting_payment'
+                      : order.payment_status
                   }
-                  className={`px-5 py-3 rounded-2xl text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-all ${
-                    isLockedByPayment
-                      ? 'bg-white/5 text-zinc-400 border border-white/10 cursor-not-allowed opacity-75'
-                      : 'border-none bg-gradient-to-r from-primary to-[#ff60a8] hover:brightness-110 active:scale-95 text-white shadow-lg shadow-primary/30 cursor-pointer disabled:opacity-50'
+                />
+              </div>
+
+              <div className="flex items-center justify-between p-3.5 bg-black/40 border border-white/5 rounded-2xl">
+                <div className="flex items-center gap-2.5">
+                  <Wallet className="w-5 h-5 text-primary" />
+                  <span className="text-zinc-400 text-xs font-semibold">Total Nilai Tagihan</span>
+                </div>
+                <span className="font-bold text-xl text-white font-mono whitespace-nowrap">
+                  {formatRupiah(order.total_price)}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="p-3.5 bg-emerald-500/10 border border-emerald-500/20 rounded-2xl">
+                  <span className="text-emerald-300 text-[11px] font-semibold block">Sudah Terbayar / Terverifikasi</span>
+                  <span className="font-bold text-lg text-emerald-400 font-mono mt-0.5 block">
+                    {formatRupiah(totalPaid)}
+                  </span>
+                </div>
+
+                <div
+                  className={`p-3.5 rounded-2xl border ${
+                    remainingAmount > 0
+                      ? 'bg-amber-500/10 border-amber-500/20'
+                      : 'bg-emerald-500/10 border-emerald-500/20'
                   }`}
                 >
-                  {isLockedByPayment ? <Lock size={15} /> : <CheckCircle2 size={16} />}
-                  <span>{label}</span>
-                </button>
-              );
-            })}
+                  <span className={`text-[11px] font-semibold block ${remainingAmount > 0 ? 'text-amber-300' : 'text-emerald-300'}`}>
+                    Sisa Tagihan (Pelunasan)
+                  </span>
+                  <span className={`font-bold text-lg font-mono mt-0.5 block ${remainingAmount > 0 ? 'text-amber-400' : 'text-emerald-400'}`}>
+                    {remainingAmount > 0 ? formatRupiah(remainingAmount) : 'Rp 0 (Lunas)'}
+                  </span>
+                </div>
+              </div>
 
-            {availableTransitions.length === 0 && ['completed', 'cancelled'].includes(order.status) && (
-              <p className="text-zinc-500 text-xs py-2">
-                Pesanan telah mencapai status akhir ({statusConfig[order.status]?.label || order.status}).
-              </p>
-            )}
+              {order.payments?.length > 0 && (
+                <div className="p-3.5 rounded-2xl bg-black/40 border border-white/5 space-y-2">
+                  <p className="text-zinc-400 text-[10px] uppercase font-bold tracking-wider">Ringkasan Transaksi</p>
+                  <div className="space-y-1.5">
+                    {order.payments.map((p, idx) => (
+                      <div key={p.id || idx} className="flex items-center justify-between text-xs gap-2">
+                        <span className="text-zinc-300 font-medium">
+                          {idx + 1}. {p.payment_type === 'dp' ? 'DP (Uang Muka)' : p.payment_type === 'pelunasan' ? 'Pelunasan' : 'Bayar Lunas'}
+                        </span>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="font-mono font-bold text-white">{formatRupiah(p.amount)}</span>
+                          <StatusBadge status={paymentRowStatusBadge[p.payment_status] || 'cancelled'} showDot={false} />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Link to payment verification */}
+            <div className="pt-3 border-t border-white/10">
+              <Link
+                to="/admin/pembayaran"
+                className="flex items-center justify-between p-3 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 text-white text-xs font-bold transition-all no-underline group"
+              >
+                <span>Buka Menu Verifikasi Pembayaran</span>
+                <ExternalLink size={14} className="group-hover:translate-x-0.5 text-primary transition-transform" />
+              </Link>
+            </div>
           </div>
         </div>
 
@@ -903,7 +1051,7 @@ export default function OrderDetailPage() {
                             )}
                             {item.print_area && (
                               <span className="px-2 py-0.5 rounded-md bg-white/5 border border-white/10 text-zinc-300">
-                                {item.print_area}
+                                {formatAreaLabel(item.print_area)}
                               </span>
                             )}
                           </div>
@@ -985,12 +1133,12 @@ export default function OrderDetailPage() {
                 <table className="w-full text-left">
                   <thead className="bg-black/50 border-b border-white/10 text-[11px] font-bold text-zinc-400 uppercase tracking-wider font-heading">
                     <tr>
-                      <th className="px-4 py-3.5">Layanan / Kategori</th>
-                      <th className="px-4 py-3.5">Pratinjau Desain & Nama Item</th>
-                      <th className="px-4 py-3.5">Spesifikasi Sablon</th>
-                      <th className="px-4 py-3.5 text-right">Qty</th>
-                      <th className="px-4 py-3.5 text-right">Harga Satuan</th>
-                      <th className="px-4 py-3.5 text-right">Subtotal</th>
+                      <th className="px-4 py-3.5 whitespace-nowrap">Layanan</th>
+                      <th className="px-4 py-3.5 min-w-[290px]">Pratinjau Desain &amp; Nama Item</th>
+                      <th className="px-4 py-3.5 min-w-[230px]">Spesifikasi Sablon</th>
+                      <th className="px-4 py-3.5 text-right whitespace-nowrap">Qty</th>
+                      <th className="px-4 py-3.5 text-right whitespace-nowrap">Harga Satuan</th>
+                      <th className="px-4 py-3.5 text-right whitespace-nowrap">Subtotal</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-white/5 text-sm">
@@ -1003,21 +1151,22 @@ export default function OrderDetailPage() {
                       const thumbImg = item.design?.thumbnail_url || item.product?.images?.[0]?.thumbnail_url || (isSablon ? fallbackOrderThumb : null) || fullImg;
                       const isAiDesign = item.design_type === 'ai_generated' || item.design?.design_type === 'ai_generated';
                       const designMeta = {
-                        title: `${item.product_name || 'Desain'}${item.print_area ? ` — ${item.print_area}` : ''}`,
+                        title: `${item.product_name || 'Desain'}${item.print_area ? ` — ${formatAreaLabel(item.print_area)}` : ''}`,
                         filename: `Desain-HD-${order.order_code}-${item.print_area || item.product_name || `Item${idx + 1}`}`,
                         isDesign: Boolean(item.design?.image_url || isSablon),
                       };
+                      const extraSpecs = parseCleanExtraSpecs(item);
                       const dlKey = `d-${item.id || idx}`;
 
                       return (
                         <tr key={item.id} className="hover:bg-white/[0.03] transition-colors">
-                          <td className="px-4 py-4 align-top">
-                            <div className="flex flex-col gap-1">
+                          <td className="px-4 py-4 align-top whitespace-nowrap">
+                            <div className="flex flex-col gap-1.5">
                               <span className="font-bold text-white text-xs">
                                 {item.service?.name || (item.product_id ? 'Produk Pakaian' : 'Layanan Sablon')}
                               </span>
                               {isSablon && (
-                                <span className="inline-flex items-center gap-1 text-[10px] text-primary bg-primary/10 border border-primary/20 px-2 py-0.5 rounded-lg w-fit font-semibold">
+                                <span className="inline-flex items-center gap-1 text-[10px] text-primary bg-primary/10 border border-primary/20 px-2 py-0.5 rounded-lg w-fit font-semibold whitespace-nowrap">
                                   {isAiDesign ? <Sparkles size={11} className="text-amber-400" /> : <ImageIcon size={11} className="text-blue-400" />}
                                   <span>{isAiDesign ? 'Desain AI' : 'Desain Upload'}</span>
                                 </span>
@@ -1026,9 +1175,9 @@ export default function OrderDetailPage() {
                           </td>
 
                           <td className="px-4 py-4 align-top">
-                            <div className="flex items-start gap-3">
+                            <div className="flex items-start gap-3.5">
                               {fullImg ? (
-                                <div className="relative group/img shrink-0 w-16 h-16 rounded-2xl overflow-hidden bg-black/40 border border-white/10 hover:border-primary transition-all shadow-md">
+                                <div className={`relative group/img shrink-0 w-20 h-20 rounded-2xl overflow-hidden border hover:border-primary transition-all shadow-sm p-1 ${isLight ? 'bg-slate-100 border-slate-200' : 'bg-black/40 border-white/15'}`}>
                                   <OptimizedImage
                                     src={fullImg}
                                     thumbnailSrc={thumbImg}
@@ -1045,29 +1194,29 @@ export default function OrderDetailPage() {
                                     className="absolute inset-0 bg-black/60 opacity-0 group-hover/img:opacity-100 rounded-2xl flex items-center justify-center text-white transition-opacity cursor-pointer z-10"
                                     title="Lihat desain HD"
                                   >
-                                    <ZoomIn size={16} />
+                                    <ZoomIn size={17} />
                                   </button>
                                 </div>
                               ) : isSablon ? (
-                                <div className="w-16 h-16 rounded-2xl bg-black/40 border border-white/10 flex flex-col items-center justify-center shrink-0 text-zinc-500">
+                                <div className="w-20 h-20 rounded-2xl bg-black/40 border border-white/10 flex flex-col items-center justify-center shrink-0 text-zinc-500">
                                   <ImageIcon size={20} className="text-zinc-600 mb-0.5" />
                                   <span className="text-[9px]">No File</span>
                                 </div>
                               ) : null}
 
-                              <div className="min-w-0 flex-1">
-                                <p className="font-bold text-white text-sm">{item.product_name}</p>
+                              <div className="min-w-0 flex-1 space-y-1.5">
+                                <p className="font-bold text-white text-sm leading-snug">{item.product_name}</p>
                                 {item.design?.prompt && (
-                                  <p className="text-zinc-400 text-xs italic bg-black/40 p-2 rounded-xl border border-white/5 mt-1.5 leading-relaxed">
+                                  <p className="text-zinc-400 text-xs italic bg-black/40 p-2 rounded-xl border border-white/5 leading-relaxed">
                                     &ldquo;{item.design.prompt}&rdquo;
                                   </p>
                                 )}
                                 {fullImg && (
-                                  <div className="flex flex-wrap items-center gap-2 mt-2">
+                                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                                     <button
                                       type="button"
                                       onClick={() => openLightbox(fullImg, designMeta)}
-                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] text-zinc-200 font-semibold cursor-pointer transition-colors"
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] text-zinc-200 font-semibold cursor-pointer transition-colors whitespace-nowrap"
                                     >
                                       <ZoomIn size={12} className="text-primary" /> Lihat HD
                                     </button>
@@ -1075,7 +1224,7 @@ export default function OrderDetailPage() {
                                       type="button"
                                       onClick={() => handleDownloadDesignHd(fullImg, designMeta.filename, dlKey)}
                                       disabled={downloadingDesignKey === dlKey}
-                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-[11px] text-emerald-300 font-bold cursor-pointer transition-colors disabled:opacity-60"
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-[11px] text-emerald-300 font-bold cursor-pointer transition-colors disabled:opacity-60 whitespace-nowrap"
                                       title="Download file desain resolusi asli HD untuk sablon"
                                     >
                                       {downloadingDesignKey === dlKey ? (
@@ -1083,15 +1232,16 @@ export default function OrderDetailPage() {
                                       ) : (
                                         <Download size={12} />
                                       )}
-                                      <span>Download Desain HD</span>
+                                      <span>Download HD</span>
                                     </button>
                                     <a
                                       href={fullImg}
                                       target="_blank"
                                       rel="noopener noreferrer"
-                                      className="text-[11px] text-zinc-400 hover:text-white flex items-center gap-1 font-semibold no-underline"
+                                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] text-zinc-400 hover:text-white font-semibold no-underline whitespace-nowrap"
+                                      title="Buka gambar asli di tab baru"
                                     >
-                                      <ExternalLink size={12} /> Buka Tab
+                                      <ExternalLink size={12} />
                                     </a>
                                   </div>
                                 )}
@@ -1102,45 +1252,53 @@ export default function OrderDetailPage() {
                           <td className="px-4 py-4 align-top">
                             <div className="flex flex-wrap gap-1.5 text-[11px]">
                               {item.shirt_model && (
-                                <span className="px-2 py-0.5 rounded-md bg-purple-500/10 border border-purple-500/20 text-purple-300 font-bold">
-                                  Model: <strong className="text-white">{item.shirt_model}</strong>
+                                <span className="px-2 py-0.5 rounded-md bg-purple-500/10 border border-purple-500/20 text-purple-300 font-bold whitespace-nowrap">
+                                  {item.shirt_model}
                                 </span>
                               )}
-                              {(item.variant_label || item.size) && (
-                                <span className="px-2 py-0.5 rounded-md bg-white/5 border border-white/10 text-zinc-200">
-                                  {item.variant_label && !item.variant_label.startsWith('Size:') ? item.variant_label : `Ukuran: ${item.size || item.variant_label}`}
+                              {item.size && (
+                                <span className="px-2 py-0.5 rounded-md bg-white/5 border border-white/10 text-zinc-200 font-semibold whitespace-nowrap">
+                                  Ukuran: {item.size}
                                 </span>
                               )}
                               {item.sablon_type && (
-                                <span className="px-2 py-0.5 rounded-md bg-primary/10 border border-primary/20 text-primary font-bold">
+                                <span className="px-2 py-0.5 rounded-md bg-primary/10 border border-primary/20 text-primary font-bold whitespace-nowrap">
                                   {item.sablon_type}
                                 </span>
                               )}
                               {item.selected_color && (
-                                <span className="px-2 py-0.5 rounded-md bg-white/5 border border-white/10 text-zinc-200">
+                                <span className="px-2 py-0.5 rounded-md bg-white/5 border border-white/10 text-zinc-200 whitespace-nowrap">
                                   Warna: <strong className="text-white">{item.selected_color}</strong>
                                 </span>
                               )}
                               {item.print_area && (
-                                <span className="px-2 py-0.5 rounded-md bg-white/5 border border-white/10 text-zinc-300">
-                                  Area: {item.print_area}
+                                <span className="px-2 py-0.5 rounded-md bg-white/5 border border-white/10 text-zinc-300 whitespace-nowrap">
+                                  Area: {formatAreaLabel(item.print_area)}
                                 </span>
                               )}
                               {item.print_size && (
-                                <span className="px-2 py-0.5 rounded-md bg-white/5 border border-white/10 text-zinc-300">
-                                  Dimensi: {item.print_size}
+                                <span className="px-2 py-0.5 rounded-md bg-white/5 border border-white/10 text-zinc-300 whitespace-nowrap">
+                                  Dimensi: {item.print_size} cm
                                 </span>
                               )}
+                              {extraSpecs.map((spec, sIdx) => (
+                                <span
+                                  key={sIdx}
+                                  className="px-2 py-0.5 rounded-md bg-white/5 border border-white/10 text-zinc-300 whitespace-nowrap"
+                                >
+                                  {spec}
+                                </span>
+                              ))}
                             </div>
                           </td>
 
-                          <td className="px-4 py-4 text-right font-mono font-bold text-white align-top text-xs">
+                          <td className="px-4 py-4 text-right font-mono font-bold text-white align-top text-xs whitespace-nowrap">
                             {item.quantity} pcs
                           </td>
-                          <td className="px-4 py-4 text-right font-mono text-zinc-300 align-top text-xs">
+                          <td className="px-4 py-4 text-right font-mono text-zinc-300 align-top text-xs whitespace-nowrap">
                             {formatRupiah(item.unit_price)}
                           </td>
-                          <td className="px-4 py-4 text-right font-mono font-bold text-white align-top text-xs">
+                          <td className="px-4 py-4 text-right font-mono font-bold text-white align-top text-xs whitespace-nowrap">
                             {formatRupiah(item.subtotal)}
                           </td>
                         </tr>
@@ -1150,19 +1308,19 @@ export default function OrderDetailPage() {
                   <tfoot className="bg-black/50 border-t border-white/10 font-bold text-xs text-white">
                     <tr>
                       <td colSpan="5" className="px-4 py-3 text-right text-zinc-400">Subtotal Item</td>
-                      <td className="px-4 py-3 text-right font-mono text-white">{formatRupiah(order.subtotal)}</td>
+                      <td className="px-4 py-3 text-right font-mono text-white whitespace-nowrap">{formatRupiah(order.subtotal)}</td>
                     </tr>
                     {order.shipping_cost > 0 && (
                       <tr>
                         <td colSpan="5" className="px-4 py-3 text-right text-zinc-400">Biaya Pengiriman</td>
-                        <td className="px-4 py-3 text-right font-mono text-white">{formatRupiah(order.shipping_cost)}</td>
+                        <td className="px-4 py-3 text-right font-mono text-white whitespace-nowrap">{formatRupiah(order.shipping_cost)}</td>
                       </tr>
                     )}
                     <tr className="border-t border-white/10">
-                      <td colSpan="5" className="px-4 py-4 text-right text-base uppercase font-heading text-primary">
+                      <td colSpan="5" className="px-4 py-4 text-right text-sm sm:text-base uppercase font-heading text-primary whitespace-nowrap">
                         GRAND TOTAL TAGIHAN
                       </td>
-                      <td className="px-4 py-4 text-right font-mono text-primary text-lg font-heading">
+                      <td className="px-4 py-4 text-right font-mono text-primary text-base sm:text-lg font-heading whitespace-nowrap">
                         {formatRupiah(order.total_price)}
                       </td>
                     </tr>
@@ -1211,16 +1369,19 @@ export default function OrderDetailPage() {
                           filename: `Bukti-Bayar-${order.order_code}-${payment.id}`,
                           isDesign: false,
                         })}
-                        className="block w-full max-h-40 rounded-xl overflow-hidden border border-white/10 hover:border-primary transition-all cursor-pointer"
+                        className={`relative group/proof block w-full h-52 rounded-xl overflow-hidden border hover:border-primary p-2 transition-all cursor-pointer ${isLight ? 'bg-slate-100/90 border-slate-200' : 'bg-black/50 border-white/10'}`}
                       >
                         <OptimizedImage
                           src={payment.payment_proof}
                           thumbnailSrc={payment.thumbnail_url}
                           variant="medium"
                           alt="Bukti pembayaran"
-                          containerClassName="w-full h-40"
-                          className="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
+                          containerClassName="w-full h-full"
+                          className="w-full h-full object-contain group-hover/proof:scale-[1.02] transition-transform duration-300"
                         />
+                        <span className="absolute bottom-2 right-2 px-2.5 py-1 rounded-lg bg-black/75 text-white text-[10px] font-bold flex items-center gap-1 opacity-0 group-hover/proof:opacity-100 transition-opacity">
+                          <ZoomIn size={11} /> Perbesar Bukti
+                        </span>
                       </button>
                     </div>
                   )}
