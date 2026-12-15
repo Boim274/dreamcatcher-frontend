@@ -17,10 +17,30 @@ import ConfirmDialog from '../components/ui/ConfirmDialog';
 import { getImageUrl } from '../utils/getImageUrl';
 import {
   Trash2, Minus, Plus, ShoppingBag, ChevronLeft, Sparkles,
-  User, Mail, Phone, MapPin, Truck, FileText, MessageCircle
+  User, Mail, Phone, MapPin, Truck, FileText, MessageCircle, Calendar
 } from 'lucide-react';
 import { getWhatsAppUrl } from '../constants/whatsapp';
 import OptimizedImage from '../components/ui/OptimizedImage';
+
+function getTodayDateInput() {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function formatReadableOrderDate(dateStr, isEn = false) {
+  if (!dateStr) return '-';
+  const parts = String(dateStr).split('-').map(Number);
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return dateStr;
+  const localDate = new Date(parts[0], parts[1] - 1, parts[2]);
+  return localDate.toLocaleDateString(isEn ? 'en-US' : 'id-ID', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+}
 
 export default function CartPage() {
   const navigate = useNavigate();
@@ -39,6 +59,7 @@ export default function CartPage() {
     phone: user?.phone || '',
     address: user?.address || '',
     delivery_method: 'pickup',
+    order_date: getTodayDateInput(),
     notes: '',
   });
   const [submitting, setSubmitting] = useState(false);
@@ -122,6 +143,7 @@ export default function CartPage() {
             customerData.address?.trim() ||
             (customerData.delivery_method === 'pickup' ? (isEn ? 'Store Pickup' : 'Ambil di toko') : ''),
           delivery_method: customerData.delivery_method,
+          order_date: customerData.order_date || null,
           description: customerData.notes?.trim() || null,
           notes: combinedNotes || null,
           items: mergedItems,
@@ -174,6 +196,7 @@ export default function CartPage() {
         })}
       </div>
       <div className="border-t border-border pt-3 space-y-1 text-[13px]">
+        <div className="flex justify-between"><span className="text-gray">{isEn ? 'Order Date' : 'Tanggal Pemesanan'}</span><span className="text-white font-medium">{formatReadableOrderDate(customerData.order_date, isEn)}</span></div>
         <div className="flex justify-between"><span className="text-gray">{t('cart.subtotal', 'Subtotal')}</span><span className="text-white">{formatRupiah(subtotal)}</span></div>
         <div className="flex justify-between"><span className="text-gray">{t('cart.shippingFee', 'Ongkir')}</span><span className="text-white">{shipping > 0 ? formatRupiah(shipping) : (isEn ? 'Free' : 'Gratis')}</span></div>
         <div className="flex justify-between border-t border-border pt-2"><span className="text-white font-bold">{t('cart.total', 'Total')}</span><span className="text-primary font-bold">{formatRupiah(total)}</span></div>
@@ -549,6 +572,38 @@ export default function CartPage() {
                           />
                         </div>
                       )}
+                    </div>
+
+                    {/* Tanggal Pemesanan (Simulasi - Bisa Pilih Tanggal Terdahulu) */}
+                    <div>
+                      <div className="flex items-center justify-between mb-2">
+                        <p className="text-primary text-[10px] uppercase tracking-[1.5px] font-bold flex items-center gap-1.5">
+                          <Calendar size={12} /> {t('cart.orderDate')}
+                        </p>
+                        {customerData.order_date !== getTodayDateInput() && (
+                          <button
+                            type="button"
+                            onClick={() => setCustomerData((d) => ({ ...d, order_date: getTodayDateInput() }))}
+                            className="text-[10px] font-bold text-primary hover:underline cursor-pointer"
+                          >
+                            {isEn ? 'Reset Today' : 'Hari Ini'}
+                          </button>
+                        )}
+                      </div>
+                      <div className="relative">
+                        <Calendar size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-primary pointer-events-none shrink-0" />
+                        <input
+                          type="date"
+                          value={customerData.order_date}
+                          onChange={(e) => setCustomerData((d) => ({ ...d, order_date: e.target.value }))}
+                          className="input-premium pl-11 text-xs"
+                        />
+                      </div>
+                      <p className={`text-[10px] mt-1.5 leading-relaxed ${isLight ? 'text-slate-500' : 'text-zinc-400'}`}>
+                        {isEn
+                          ? 'Choose any order date (including past dates for simulation). This date will be printed on the Struk & Kwitansi.'
+                          : 'Bisa pilih tanggal terdahulu (simulasi). Tanggal ini akan tampil pada Struk & Kwitansi.'}
+                      </p>
                     </div>
 
                     {/* Catatan */}
