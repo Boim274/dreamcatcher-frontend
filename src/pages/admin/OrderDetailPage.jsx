@@ -31,12 +31,18 @@ import {
   AlertTriangle,
   Receipt,
   Printer,
+  Lock,
+  Download,
+  Loader2,
+  Grid,
 } from 'lucide-react';
 import { formatRupiah } from '../../utils/formatRupiah';
 import { getImageUrl } from '../../utils/getImageUrl';
 import OptimizedImage from '../../components/ui/OptimizedImage';
 import ErrorBoundary from '../../components/ui/ErrorBoundary';
 import OrderReceipt from '../../components/common/OrderReceipt';
+import OrderKwitansi from '../../components/common/OrderKwitansi';
+import { canViewKwitansi } from '../../utils/orderReceiptHelper';
 
 const statusConfig = {
   pending: { label: 'Pesanan Diterima', color: 'gray' },
@@ -51,8 +57,8 @@ const statusConfig = {
 };
 
 const validTransitions = {
-  pending: ['waiting_payment'],
-  waiting_payment: ['waiting_verification'],
+  pending: [],
+  waiting_payment: [],
   waiting_verification: ['processing', 'ready_for_pickup'],
   ready_to_process: ['processing', 'ready_for_pickup'],
   processing: ['ready_for_pickup'],
@@ -62,11 +68,28 @@ const validTransitions = {
 
 const transitionLabels = {
   'waiting_verification->processing': 'Verifikasi & Mulai Produksi',
-  'waiting_verification->ready_for_pickup': 'Verifikasi & Siap Diambil/Kirim',
+  'waiting_verification->ready_for_pickup': 'Verifikasi & Siap Diambil/Dikirim',
   'ready_to_process->processing': 'Mulai Pengerjaan Sablon',
-  'ready_to_process->ready_for_pickup': 'Langsung Siap Diambil/Kirim',
-  'processing->ready_for_pickup': 'Selesaikan Produksi (Siap Ambil/Kirim)',
+  'ready_to_process->ready_for_pickup': 'Langsung Siap Diambil/Dikirim',
+  'processing->ready_for_pickup': 'Selesaikan Produksi (Siap Diambil/Dikirim)',
   'ready_for_pickup->completed': 'Konfirmasi Pesanan Selesai',
+};
+
+const getTransitionLabel = (fromStatus, toStatus, deliveryMethod) => {
+  if (toStatus === 'ready_for_pickup') {
+    const methodText =
+      deliveryMethod === 'pickup'
+        ? 'Siap Diambil'
+        : deliveryMethod === 'delivery'
+        ? 'Dikirim'
+        : 'Siap Diambil / Dikirim';
+    if (fromStatus === 'waiting_verification') return `Verifikasi & ${methodText}`;
+    if (fromStatus === 'ready_to_process') return `Langsung ${methodText}`;
+    if (fromStatus === 'processing') return `Selesaikan Produksi (${methodText})`;
+    return methodText;
+  }
+  const key = `${fromStatus}->${toStatus}`;
+  return transitionLabels[key] || statusConfig[toStatus]?.label || toStatus;
 };
 
 const paymentStatusLabel = {
@@ -123,6 +146,26 @@ function BackLink() {
   );
 }
 
+function getHdDesignUrl(rawUrl) {
+  if (!rawUrl) return '';
+  const resolved = getImageUrl(rawUrl);
+  // Strip any Cloudinary resize/compression transform segment so original HD asset is downloaded/viewed
+  if (resolved.includes('res.cloudinary.com') && resolved.includes('/image/upload/')) {
+    const parts = resolved.split('/image/upload/');
+    if (parts.length === 2) {
+      const rest = parts[1];
+      const firstSlash = rest.indexOf('/');
+      if (firstSlash > 0) {
+        const firstSeg = rest.slice(0, firstSlash);
+        if (!/^v\d+$/.test(firstSeg) && (firstSeg.includes(',') || /^(w_|h_|c_|q_|f_)/.test(firstSeg))) {
+          return `${parts[0]}/image/upload/${rest.slice(firstSlash + 1)}`;
+        }
+      }
+    }
+  }
+  return resolved;
+}
+
 export default function OrderDetailPage() {
   const { id } = useParams();
   const toast = useToast();
@@ -132,10 +175,14 @@ export default function OrderDetailPage() {
   const [updating, setUpdating] = useState(false);
   const [copied, setCopied] = useState(false);
   const [lightboxImage, setLightboxImage] = useState(null);
+  const [lightboxDims, setLightboxDims] = useState(null);
+  const [lightboxChecker, setLightboxChecker] = useState(true);
   const [confirmStatus, setConfirmStatus] = useState({ show: false, status: null, label: '' });
   const [confirmCancelAction, setConfirmCancelAction] = useState({ show: false, action: null });
   const [showReceiptModal, setShowReceiptModal] = useState(false);
-  const [activeViewMode, setActiveViewMode] = useState('table'); // 'table' | 'receipt'
+  const [showKwitansiModal, setShowKwitansiModal] = useState(false);
+  const [downloadingDesignKey, setDownloadingDesignKey] = useState(null);
+  const [activeViewMode, setActiveViewMode] = useState('table'); // 'table' | 'receipt' | 'kwitansi'
 
   useEffect(() => {
     const controller = new AbortController();
@@ -162,8 +209,25 @@ export default function OrderDetailPage() {
   };
 
   const updateStatus = (newStatus) => {
-    const labelKey = `${order?.status}->${newStatus}`;
-    const label = transitionLabels[labelKey] || statusConfig[newStatus]?.label || newStatus;
+    const totalPaidVal = Number(order?.paid_amount || 0);
+    const remainingVal = Math.max(
+      Number(order?.remaining_amount ?? (Number(order?.total_price || 0) - totalPaidVal)),
+      0
+    );
+    const hasDpOrPaidVal = totalPaidVal > 0 || ['dp', 'paid'].includes(order?.payment_status);
+    const isFullyPaidVal = order?.payment_status === 'paid' && remainingVal <= 0;
+
+    if (['ready_to_process', 'processing', 'ready_for_pickup', 'completed'].includes(newStatus) && !hasDpOrPaidVal) {
+      toast.error('Pesanan belum dapat diproses sebelum pelanggan mengirimkan dan memverifikasi DP atau pembayaran.');
+      return;
+    }
+
+    if (newStatus === 'completed' && !isFullyPaidVal) {
+      toast.error('Pesanan belum dapat diselesaikan sebelum pelanggan melunasi sisa pembayaran.');
+      return;
+    }
+
+    const label = getTransitionLabel(order?.status, newStatus, order?.delivery_method);
     setConfirmStatus({ show: true, status: newStatus, label });
   };
 
@@ -222,6 +286,69 @@ export default function OrderDetailPage() {
     }
   };
 
+  const openLightbox = (url, meta = {}) => {
+    const hdUrl = getHdDesignUrl(url);
+    if (!hdUrl) return;
+    setLightboxDims(null);
+    setLightboxImage({
+      url: hdUrl,
+      title: meta.title || 'Pratinjau Gambar HD',
+      filename: meta.filename || `Desain-${order?.order_code || 'Dreamcatcher'}`,
+      isDesign: Boolean(meta.isDesign),
+    });
+  };
+
+  const handleDownloadDesignHd = async (rawUrl, filenameBase, key) => {
+    const hdUrl = getHdDesignUrl(rawUrl);
+    if (!hdUrl) return;
+    setDownloadingDesignKey(key || hdUrl);
+    const cleanBase = String(filenameBase || `Desain-${order?.order_code || 'HD'}`)
+      .replace(/[^a-zA-Z0-9_-]+/g, '_')
+      .replace(/^_+|_+$/g, '');
+
+    try {
+      const response = await fetch(hdUrl, { mode: 'cors' });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const blob = await response.blob();
+      const mime = (blob.type || '').toLowerCase();
+      let ext = 'png';
+      if (mime.includes('jpeg') || mime.includes('jpg')) ext = 'jpg';
+      else if (mime.includes('webp')) ext = 'webp';
+      else if (mime.includes('svg')) ext = 'svg';
+      else {
+        const urlMatch = hdUrl.split('?')[0].match(/\.(png|jpe?g|webp|svg)$/i);
+        if (urlMatch) ext = urlMatch[1].toLowerCase().replace('jpeg', 'jpg');
+      }
+
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.download = `${cleanBase}.${ext}`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+      toast.success('File desain HD berhasil diunduh!');
+    } catch {
+      // Fallback: Cloudinary fl_attachment or direct anchor download
+      let fallbackUrl = hdUrl;
+      if (hdUrl.includes('res.cloudinary.com') && hdUrl.includes('/image/upload/')) {
+        fallbackUrl = hdUrl.replace('/image/upload/', `/image/upload/fl_attachment:${cleanBase}/`);
+      }
+      const link = document.createElement('a');
+      link.href = fallbackUrl;
+      link.download = `${cleanBase}.png`;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      toast.info('Mengunduh file desain HD...');
+    } finally {
+      setDownloadingDesignKey(null);
+    }
+  };
+
   if (loading) {
     return (
       <ErrorBoundary>
@@ -262,6 +389,16 @@ export default function OrderDetailPage() {
   }
 
   const availableTransitions = validTransitions[order.status] || [];
+  const totalPaid = Number(order.paid_amount || 0);
+  const remainingAmount = Math.max(
+    Number(order.remaining_amount ?? (Number(order.total_price || 0) - totalPaid)),
+    0
+  );
+  const hasDpOrPaid = totalPaid > 0 || ['dp', 'paid'].includes(order.payment_status);
+  const isFullyPaid = order.payment_status === 'paid' && remainingAmount <= 0;
+  const hasPendingPaymentProof =
+    order.payment_status === 'waiting_verification' ||
+    order.payments?.some((p) => p.payment_status === 'pending');
 
   return (
     <ErrorBoundary>
@@ -295,7 +432,7 @@ export default function OrderDetailPage() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
               onClick={() => setShowReceiptModal(true)}
@@ -303,9 +440,22 @@ export default function OrderDetailPage() {
               title="Lihat & Cetak Struk Belanja"
             >
               <Receipt size={16} />
-              <span>Lihat Struk Belanja</span>
+              <span>Lihat Struk</span>
             </button>
-            <StatusBadge status={order.status} />
+            <button
+              type="button"
+              onClick={() => setShowKwitansiModal(true)}
+              className={`px-4 py-2.5 rounded-2xl active:scale-95 text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer ${
+                canViewKwitansi(order)
+                  ? 'bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 shadow-lg shadow-emerald-950/30'
+                  : 'bg-white/5 hover:bg-white/10 border border-white/15 text-zinc-200'
+              }`}
+              title={canViewKwitansi(order) ? 'Lihat & Unduh Kwitansi Resmi (Lunas)' : 'Preview Kwitansi Pesanan'}
+            >
+              <FileText size={16} />
+              <span>Lihat Kwitansi</span>
+            </button>
+            <StatusBadge status={order.status} deliveryMethod={order.delivery_method} />
             <button
               onClick={() => fetchOrder()}
               className="p-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-300 hover:text-white transition-all cursor-pointer"
@@ -494,26 +644,102 @@ export default function OrderDetailPage() {
             </div>
           )}
 
+          {/* Payment Requirement Lock Notice */}
+          {!hasDpOrPaid && !['completed', 'cancelled', 'cancel_requested'].includes(order.status) && (
+            <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <div className="w-9 h-9 rounded-xl bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0 mt-0.5">
+                  <Lock size={17} />
+                </div>
+                <div className="space-y-1">
+                  <p className="text-amber-300 font-bold text-sm">
+                    {hasPendingPaymentProof
+                      ? 'Menunggu Verifikasi Pembayaran DP / Lunas'
+                      : 'Pesanan Belum Dapat Diproses'}
+                  </p>
+                  <p className="text-amber-200/80 text-xs leading-relaxed">
+                    {hasPendingPaymentProof
+                      ? 'Pelanggan sudah mengunggah bukti pembayaran. Silakan verifikasi DP atau pembayaran lunas di menu Verifikasi Pembayaran sebelum memproses pesanan.'
+                      : 'Admin belum dapat memproses pesanan sebelum pelanggan mengirimkan dan memverifikasi pembayaran DP atau lunas.'}
+                  </p>
+                </div>
+              </div>
+              {hasPendingPaymentProof && (
+                <Link
+                  to="/admin/pembayaran"
+                  className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs whitespace-nowrap no-underline inline-flex items-center gap-1.5 shadow-lg shrink-0"
+                >
+                  <span>Verifikasi Pembayaran</span>
+                  <ExternalLink size={14} />
+                </Link>
+              )}
+            </div>
+          )}
+
+          {hasDpOrPaid && order.status === 'ready_for_pickup' && !isFullyPaid && (
+            <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <div className="w-9 h-9 rounded-xl bg-rose-500/20 border border-rose-500/30 flex items-center justify-center text-rose-400 shrink-0 mt-0.5">
+                  <Lock size={17} />
+                </div>
+                <div className="space-y-1">
+                  <p className="text-rose-300 font-bold text-sm">
+                    {hasPendingPaymentProof
+                      ? 'Menunggu Verifikasi Pelunasan'
+                      : 'Pelunasan Diperlukan Sebelum Selesai'}
+                  </p>
+                  <p className="text-rose-200/80 text-xs leading-relaxed">
+                    {hasPendingPaymentProof
+                      ? 'Pelanggan telah mengunggah bukti pelunasan. Verifikasi pelunasan terlebih dahulu sebelum menyelesaikan pesanan.'
+                      : `Pesanan masih memiliki sisa tagihan ${formatRupiah(remainingAmount)}. Pelanggan harus melunasi pembayarannya sebelum pesanan dapat diselesaikan.`}
+                  </p>
+                </div>
+              </div>
+              {hasPendingPaymentProof && (
+                <Link
+                  to="/admin/pembayaran"
+                  className="px-4 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-bold text-xs whitespace-nowrap no-underline inline-flex items-center gap-1.5 shadow-lg shrink-0"
+                >
+                  <span>Verifikasi Pelunasan</span>
+                  <ExternalLink size={14} />
+                </Link>
+              )}
+            </div>
+          )}
+
           {/* Step Actions */}
           <div className="flex flex-wrap items-center gap-3 pt-1">
             {availableTransitions.map((status) => {
-              const labelKey = `${order.status}->${status}`;
-              const label = transitionLabels[labelKey] || statusConfig[status]?.label || status;
+              const label = getTransitionLabel(order.status, status, order.delivery_method);
+              const requiresDp = ['ready_to_process', 'processing', 'ready_for_pickup', 'completed'].includes(status);
+              const requiresPaid = status === 'completed';
+              const isLockedByPayment = (requiresDp && !hasDpOrPaid) || (requiresPaid && !isFullyPaid);
 
               return (
                 <button
                   key={status}
                   onClick={() => updateStatus(status)}
-                  disabled={updating}
-                  className="px-5 py-3 rounded-2xl bg-gradient-to-r from-primary to-[#ff60a8] hover:brightness-110 active:scale-95 text-white text-xs font-bold uppercase tracking-wider flex items-center gap-2 shadow-lg shadow-primary/30 transition-all cursor-pointer border-none disabled:opacity-50"
+                  disabled={updating || isLockedByPayment}
+                  title={
+                    isLockedByPayment
+                      ? requiresPaid && hasDpOrPaid
+                        ? 'Menunggu pelunasan pembayaran pelanggan'
+                        : 'Menunggu pembayaran DP atau lunas diverifikasi'
+                      : label
+                  }
+                  className={`px-5 py-3 rounded-2xl text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-all ${
+                    isLockedByPayment
+                      ? 'bg-white/5 text-zinc-400 border border-white/10 cursor-not-allowed opacity-75'
+                      : 'border-none bg-gradient-to-r from-primary to-[#ff60a8] hover:brightness-110 active:scale-95 text-white shadow-lg shadow-primary/30 cursor-pointer disabled:opacity-50'
+                  }`}
                 >
-                  <CheckCircle2 size={16} />
+                  {isLockedByPayment ? <Lock size={15} /> : <CheckCircle2 size={16} />}
                   <span>{label}</span>
                 </button>
               );
             })}
 
-            {availableTransitions.length === 0 && order.status !== 'cancel_requested' && (
+            {availableTransitions.length === 0 && ['completed', 'cancelled'].includes(order.status) && (
               <p className="text-zinc-500 text-xs py-2">
                 Pesanan telah mencapai status akhir ({statusConfig[order.status]?.label || order.status}).
               </p>
@@ -551,15 +777,25 @@ export default function OrderDetailPage() {
                   <Receipt size={13} />
                   <span>Struk Belanja</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveViewMode('kwitansi')}
+                  className={`px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                    activeViewMode === 'kwitansi' ? 'bg-emerald-500 text-white shadow' : 'text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  <FileText size={13} />
+                  <span>Kwitansi</span>
+                </button>
               </div>
               <button
                 type="button"
-                onClick={() => setShowReceiptModal(true)}
+                onClick={() => activeViewMode === 'kwitansi' ? setShowKwitansiModal(true) : setShowReceiptModal(true)}
                 className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-300 hover:text-white text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
-                title="Buka Struk Lengkap & Cetak"
+                title={activeViewMode === 'kwitansi' ? 'Buka Kwitansi Lengkap & Unduh' : 'Buka Struk Lengkap & Cetak'}
               >
                 <Printer size={13} className="text-primary" />
-                <span className="hidden sm:inline">Cetak Struk</span>
+                <span className="hidden sm:inline">{activeViewMode === 'kwitansi' ? 'Cetak Kwitansi' : 'Cetak Struk'}</span>
               </button>
             </div>
           </div>
@@ -568,18 +804,33 @@ export default function OrderDetailPage() {
             <div className="py-2">
               <OrderReceipt order={order} mode="card" showActions={true} />
             </div>
+          ) : activeViewMode === 'kwitansi' ? (
+            <div className="py-2 space-y-3">
+              {!canViewKwitansi(order) && (
+                <div className="px-4 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-300 text-xs font-medium">
+                  Catatan Admin: Pembayaran pesanan ini belum berstatus Lunas (pelanggan belum dapat melihat kwitansi sebelum lunas). Berikut adalah pratinjau kwitansi admin.
+                </div>
+              )}
+              <OrderKwitansi order={order} mode="card" showActions={true} />
+            </div>
           ) : (
             <>
               {/* Mobile Card List (< lg) */}
               <div className="lg:hidden space-y-3">
-                {order.items?.map((item) => {
+                {order.items?.map((item, idx) => {
                   const isSablon = Boolean(item.service_id || item.sablon_type || item.design_type || item.design_id);
                   const fallbackOrderImg = order.items?.find((i) => i.design?.image_url)?.design?.image_url;
                   const fallbackOrderThumb = order.items?.find((i) => i.design?.thumbnail_url)?.design?.thumbnail_url;
                   const rawOriginal = item.design?.image_url || item.product?.images?.[0]?.image_url || (isSablon ? fallbackOrderImg : null);
-                  const fullImg = rawOriginal ? getImageUrl(rawOriginal) : null;
+                  const fullImg = rawOriginal ? getHdDesignUrl(rawOriginal) : null;
                   const thumbImg = item.design?.thumbnail_url || item.product?.images?.[0]?.thumbnail_url || (isSablon ? fallbackOrderThumb : null) || fullImg;
                   const isAiDesign = item.design_type === 'ai_generated' || item.design?.design_type === 'ai_generated';
+                  const designMeta = {
+                    title: `${item.product_name || 'Desain'}${item.print_area ? ` — ${item.print_area}` : ''}`,
+                    filename: `Desain-HD-${order.order_code}-${item.print_area || item.product_name || `Item${idx + 1}`}`,
+                    isDesign: Boolean(item.design?.image_url || isSablon),
+                  };
+                  const dlKey = `m-${item.id || idx}`;
 
                   return (
                     <div
@@ -611,11 +862,11 @@ export default function OrderDetailPage() {
                               alt={item.product_name || 'Desain'}
                               containerClassName="w-full h-full cursor-pointer"
                               className="w-full h-full object-contain"
-                              onClick={() => setLightboxImage(fullImg)}
+                              onClick={() => openLightbox(fullImg, designMeta)}
                             />
                             <button
                               type="button"
-                              onClick={() => setLightboxImage(fullImg)}
+                              onClick={() => openLightbox(fullImg, designMeta)}
                               className="absolute inset-0 bg-black/60 opacity-0 active:opacity-100 flex items-center justify-center text-white"
                             >
                               <ZoomIn size={14} />
@@ -658,22 +909,34 @@ export default function OrderDetailPage() {
                           </div>
 
                           {fullImg && (
-                            <div className="flex items-center gap-2 pt-0.5">
+                            <div className="flex flex-wrap items-center gap-2 pt-1">
                               <button
                                 type="button"
-                                onClick={() => setLightboxImage(fullImg)}
-                                className="text-[11px] text-primary hover:underline flex items-center gap-1 font-semibold"
+                                onClick={() => openLightbox(fullImg, designMeta)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] text-zinc-200 font-semibold cursor-pointer"
                               >
-                                <ZoomIn size={12} /> Perbesar
+                                <ZoomIn size={12} className="text-primary" /> Lihat HD
                               </button>
-                              <span className="text-zinc-600">·</span>
+                              <button
+                                type="button"
+                                onClick={() => handleDownloadDesignHd(fullImg, designMeta.filename, dlKey)}
+                                disabled={downloadingDesignKey === dlKey}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-[11px] text-emerald-300 font-bold cursor-pointer disabled:opacity-60"
+                              >
+                                {downloadingDesignKey === dlKey ? (
+                                  <Loader2 size={12} className="animate-spin" />
+                                ) : (
+                                  <Download size={12} />
+                                )}
+                                <span>Download HD</span>
+                              </button>
                               <a
                                 href={fullImg}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="text-[11px] text-zinc-400 hover:text-white flex items-center gap-1 font-semibold no-underline"
+                                className="text-[11px] text-zinc-400 hover:text-white inline-flex items-center gap-1 font-semibold no-underline"
                               >
-                                <ExternalLink size={12} /> Buka HD
+                                <ExternalLink size={12} /> Tab Baru
                               </a>
                             </div>
                           )}
@@ -731,14 +994,20 @@ export default function OrderDetailPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-white/5 text-sm">
-                    {order.items?.map((item) => {
+                    {order.items?.map((item, idx) => {
                       const isSablon = Boolean(item.service_id || item.sablon_type || item.design_type || item.design_id);
                       const fallbackOrderImg = order.items?.find((i) => i.design?.image_url)?.design?.image_url;
                       const fallbackOrderThumb = order.items?.find((i) => i.design?.thumbnail_url)?.design?.thumbnail_url;
                       const rawOriginal = item.design?.image_url || item.product?.images?.[0]?.image_url || (isSablon ? fallbackOrderImg : null);
-                      const fullImg = rawOriginal ? getImageUrl(rawOriginal) : null;
+                      const fullImg = rawOriginal ? getHdDesignUrl(rawOriginal) : null;
                       const thumbImg = item.design?.thumbnail_url || item.product?.images?.[0]?.thumbnail_url || (isSablon ? fallbackOrderThumb : null) || fullImg;
                       const isAiDesign = item.design_type === 'ai_generated' || item.design?.design_type === 'ai_generated';
+                      const designMeta = {
+                        title: `${item.product_name || 'Desain'}${item.print_area ? ` — ${item.print_area}` : ''}`,
+                        filename: `Desain-HD-${order.order_code}-${item.print_area || item.product_name || `Item${idx + 1}`}`,
+                        isDesign: Boolean(item.design?.image_url || isSablon),
+                      };
+                      const dlKey = `d-${item.id || idx}`;
 
                       return (
                         <tr key={item.id} className="hover:bg-white/[0.03] transition-colors">
@@ -767,14 +1036,14 @@ export default function OrderDetailPage() {
                                     alt={item.product_name || 'Desain'}
                                     containerClassName="w-full h-full cursor-pointer"
                                     className="w-full h-full object-contain"
-                                    onClick={() => setLightboxImage(fullImg)}
-                                    title="Klik untuk memperbesar"
+                                    onClick={() => openLightbox(fullImg, designMeta)}
+                                    title="Klik untuk melihat desain HD"
                                   />
                                   <button
                                     type="button"
-                                    onClick={() => setLightboxImage(fullImg)}
+                                    onClick={() => openLightbox(fullImg, designMeta)}
                                     className="absolute inset-0 bg-black/60 opacity-0 group-hover/img:opacity-100 rounded-2xl flex items-center justify-center text-white transition-opacity cursor-pointer z-10"
-                                    title="Perbesar gambar"
+                                    title="Lihat desain HD"
                                   >
                                     <ZoomIn size={16} />
                                   </button>
@@ -794,22 +1063,35 @@ export default function OrderDetailPage() {
                                   </p>
                                 )}
                                 {fullImg && (
-                                  <div className="flex items-center gap-2 mt-2">
+                                  <div className="flex flex-wrap items-center gap-2 mt-2">
                                     <button
                                       type="button"
-                                      onClick={() => setLightboxImage(fullImg)}
-                                      className="text-[11px] text-primary hover:underline flex items-center gap-1 font-semibold cursor-pointer"
+                                      onClick={() => openLightbox(fullImg, designMeta)}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] text-zinc-200 font-semibold cursor-pointer transition-colors"
                                     >
-                                      <ZoomIn size={12} /> Zoom
+                                      <ZoomIn size={12} className="text-primary" /> Lihat HD
                                     </button>
-                                    <span className="text-zinc-600">·</span>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDownloadDesignHd(fullImg, designMeta.filename, dlKey)}
+                                      disabled={downloadingDesignKey === dlKey}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-[11px] text-emerald-300 font-bold cursor-pointer transition-colors disabled:opacity-60"
+                                      title="Download file desain resolusi asli HD untuk sablon"
+                                    >
+                                      {downloadingDesignKey === dlKey ? (
+                                        <Loader2 size={12} className="animate-spin" />
+                                      ) : (
+                                        <Download size={12} />
+                                      )}
+                                      <span>Download Desain HD</span>
+                                    </button>
                                     <a
                                       href={fullImg}
                                       target="_blank"
                                       rel="noopener noreferrer"
                                       className="text-[11px] text-zinc-400 hover:text-white flex items-center gap-1 font-semibold no-underline"
                                     >
-                                      <ExternalLink size={12} /> Buka HD
+                                      <ExternalLink size={12} /> Buka Tab
                                     </a>
                                   </div>
                                 )}
@@ -924,7 +1206,11 @@ export default function OrderDetailPage() {
                       <p className="text-[10px] text-zinc-400 uppercase font-bold tracking-wider mb-1.5">Bukti Transfer</p>
                       <button
                         type="button"
-                        onClick={() => setLightboxImage(getImageUrl(payment.payment_proof))}
+                        onClick={() => openLightbox(payment.payment_proof, {
+                          title: `Bukti Pembayaran #${order.order_code}`,
+                          filename: `Bukti-Bayar-${order.order_code}-${payment.id}`,
+                          isDesign: false,
+                        })}
                         className="block w-full max-h-40 rounded-xl overflow-hidden border border-white/10 hover:border-primary transition-all cursor-pointer"
                       >
                         <OptimizedImage
@@ -945,43 +1231,107 @@ export default function OrderDetailPage() {
         )}
 
         {/* Lightbox Zoom Modal */}
-        {lightboxImage && (
-          <div
-            className="fixed inset-0 bg-black/90 z-[100] flex flex-col items-center justify-center p-4 backdrop-blur-md animate-in fade-in duration-200"
-            onClick={() => setLightboxImage(null)}
-          >
-            <div className="absolute top-5 right-5 flex items-center gap-2">
-              <a
-                href={lightboxImage}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={(e) => e.stopPropagation()}
-                className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
-              >
-                <ExternalLink size={14} />
-                <span>Buka Penuh</span>
-              </a>
-              <button
-                type="button"
-                onClick={() => setLightboxImage(null)}
-                aria-label="Tutup"
-                className="w-9 h-9 flex items-center justify-center rounded-xl bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
-              >
-                <X size={18} />
-              </button>
-            </div>
+        {lightboxImage && (() => {
+          const lbUrl = typeof lightboxImage === 'string' ? lightboxImage : lightboxImage.url;
+          const lbTitle = typeof lightboxImage === 'string' ? 'Pratinjau Gambar HD' : lightboxImage.title;
+          const lbFilename = typeof lightboxImage === 'string' ? `Desain-HD-${order.order_code}` : lightboxImage.filename;
+          const lbIsDesign = typeof lightboxImage === 'object' && lightboxImage.isDesign;
+
+          return (
             <div
-              className="relative max-h-[85vh] max-w-full rounded-2xl border border-white/20 bg-[#140b19]/80 p-2 shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200"
-              onClick={(e) => e.stopPropagation()}
+              className="fixed inset-0 bg-black/92 z-[100] flex flex-col items-center justify-center p-4 backdrop-blur-md animate-in fade-in duration-200"
+              onClick={() => setLightboxImage(null)}
             >
-              <img
-                src={lightboxImage}
-                alt="Preview HD"
-                className="max-h-[80vh] max-w-full rounded-xl object-contain"
-              />
+              <div
+                className="w-full max-w-5xl flex flex-wrap items-center justify-between gap-2 mb-3 px-2"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <p className="text-white font-heading font-bold text-sm sm:text-base truncate">{lbTitle}</p>
+                  {lightboxDims && (
+                    <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-mono text-[11px] font-bold shrink-0">
+                      {lightboxDims.w} × {lightboxDims.h} px (HD)
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {lbIsDesign && (
+                    <button
+                      type="button"
+                      onClick={() => setLightboxChecker((v) => !v)}
+                      className={`px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer border ${
+                        lightboxChecker
+                          ? 'bg-primary/20 border-primary/40 text-primary'
+                          : 'bg-white/10 border-white/15 text-zinc-200 hover:bg-white/15'
+                      }`}
+                      title="Ganti latar transparan / gelap"
+                    >
+                      <Grid size={13} />
+                      <span>{lightboxChecker ? 'Latar Transparan' : 'Latar Gelap'}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadDesignHd(lbUrl, lbFilename, 'lightbox')}
+                    disabled={downloadingDesignKey === 'lightbox'}
+                    className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-lg disabled:opacity-60 border-none"
+                  >
+                    {downloadingDesignKey === 'lightbox' ? (
+                      <Loader2 size={14} className="animate-spin" />
+                    ) : (
+                      <Download size={14} />
+                    )}
+                    <span>Download HD</span>
+                  </button>
+                  <a
+                    href={lbUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer no-underline"
+                  >
+                    <ExternalLink size={14} />
+                    <span>Buka Penuh</span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => setLightboxImage(null)}
+                    aria-label="Tutup"
+                    className="w-9 h-9 flex items-center justify-center rounded-xl bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+              </div>
+              <div
+                className="relative max-h-[82vh] max-w-5xl rounded-2xl border border-white/20 p-3 shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200"
+                style={
+                  lbIsDesign && lightboxChecker
+                    ? {
+                        backgroundColor: '#1a1a1f',
+                        backgroundImage:
+                          'linear-gradient(45deg, #2a2a32 25%, transparent 25%), linear-gradient(-45deg, #2a2a32 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #2a2a32 75%), linear-gradient(-45deg, transparent 75%, #2a2a32 75%)',
+                        backgroundSize: '20px 20px',
+                        backgroundPosition: '0 0, 0 10px, 10px -10px, -10px 0px',
+                      }
+                    : { backgroundColor: 'rgba(20, 11, 25, 0.9)' }
+                }
+                onClick={(e) => e.stopPropagation()}
+              >
+                <img
+                  src={lbUrl}
+                  alt={lbTitle}
+                  onLoad={(e) => {
+                    const img = e.currentTarget;
+                    if (img.naturalWidth && img.naturalHeight) {
+                      setLightboxDims({ w: img.naturalWidth, h: img.naturalHeight });
+                    }
+                  }}
+                  className="max-h-[76vh] max-w-full rounded-xl object-contain"
+                />
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* Modal Konfirmasi Ubah Status */}
         <ConfirmDialog
@@ -1017,6 +1367,16 @@ export default function OrderDetailPage() {
             order={order}
             showActions={true}
             onClose={() => setShowReceiptModal(false)}
+          />
+        )}
+
+        {/* Modal Kwitansi Resmi */}
+        {showKwitansiModal && (
+          <OrderKwitansi
+            mode="modal"
+            order={order}
+            showActions={true}
+            onClose={() => setShowKwitansiModal(false)}
           />
         )}
       </div>

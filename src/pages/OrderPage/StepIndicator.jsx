@@ -12,13 +12,23 @@ export default function StepIndicator() {
 
   const effectiveStep = Math.max(2, Math.min(currentStep || 2, 6));
 
-  const steps = [
-    { num: 2, displayNum: 1, label: t('order.step2', 'Konfigurasi') },
-    { num: 3, displayNum: 2, label: t('order.step3', 'Jumlah') },
-    { num: 4, displayNum: 3, label: t('order.step4', 'Desain') },
-    { num: 5, displayNum: 4, label: t('order.step5', 'Harga') },
-    { num: 6, displayNum: 5, label: t('order.step6', 'Checkout') },
-  ];
+  const isBanner = (selectedService?.name || '').toLowerCase().includes('banner');
+
+  const steps = isBanner
+    ? [
+        { num: 2, displayNum: 1, label: isEn ? 'Size & Material' : 'Ukuran & Bahan' },
+        { num: 3, displayNum: 2, label: isEn ? 'Quantity' : 'Jumlah Banner' },
+        { num: 4, displayNum: 3, label: isEn ? 'Design & Mockup' : 'Desain & Mockup' },
+        { num: 5, displayNum: 4, label: isEn ? 'Price Estimate' : 'Estimasi Biaya' },
+        { num: 6, displayNum: 5, label: isEn ? 'Checkout & DP' : 'Checkout & DP' },
+      ]
+    : [
+        { num: 2, displayNum: 1, label: t('order.step2', 'Konfigurasi') },
+        { num: 3, displayNum: 2, label: t('order.step3', 'Jumlah') },
+        { num: 4, displayNum: 3, label: t('order.step4', 'Desain') },
+        { num: 5, displayNum: 4, label: t('order.step5', 'Harga') },
+        { num: 6, displayNum: 5, label: t('order.step6', 'Checkout') },
+      ];
 
   const canGoBack = (stepNum) => stepNum < effectiveStep && selectedService;
 

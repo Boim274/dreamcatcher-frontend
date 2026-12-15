@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useOrderStore } from '../store/orderStore';
+import { useCartStore } from '../store/cartStore';
 import { useLanguageStore } from '../store/languageStore';
 import { useThemeStore } from '../store/themeStore';
 import api from '../services/api';
@@ -10,7 +11,7 @@ import ScrollToTop from '../components/common/ScrollToTop';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import ScrollReveal from '../components/ui/ScrollReveal';
 import { formatRupiah } from '../utils/formatRupiah';
-import { ArrowLeft, ArrowRight, Check, ChevronDown, Shirt } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, ChevronDown, Shirt, ShoppingCart } from 'lucide-react';
 
 const FALLBACK_MODELS = [
   {
@@ -77,6 +78,9 @@ export default function ShirtModelSelectPage() {
   const navigate = useNavigate();
 
   const { selectService, setStep, setConfig, resetForm } = useOrderStore();
+  const cartItems = useCartStore((s) => s.items);
+  const getCartSubtotal = useCartStore((s) => s.getSubtotal);
+  const cartSubtotal = getCartSubtotal();
 
   const [loading, setLoading] = useState(true);
   const [kaosService, setKaosService] = useState(null);
@@ -199,6 +203,38 @@ export default function ShirtModelSelectPage() {
             </span>
           </div>
 
+          {/* Active Cart Shortcut Bar when user already added a product */}
+          {cartItems.length > 0 && (
+            <div className={`mb-8 rounded-2xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+              isLight ? 'bg-white border-primary/30 shadow-sm' : 'bg-primary/10 border-primary/30'
+            }`}>
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-primary text-white flex items-center justify-center shrink-0 shadow-md shadow-primary/25">
+                  <ShoppingCart size={18} />
+                </div>
+                <div>
+                  <p className={`text-xs sm:text-sm font-bold ${isLight ? 'text-slate-900' : 'text-white'}`}>
+                    {isEn
+                      ? `${cartItems.length} product(s) in your Cart · Subtotal ${formatRupiah(cartSubtotal)}`
+                      : `${cartItems.length} produk di Keranjang · Subtotal ${formatRupiah(cartSubtotal)}`}
+                  </p>
+                  <p className={`text-[11px] mt-0.5 ${isLight ? 'text-slate-600' : 'text-zinc-300'}`}>
+                    {isEn
+                      ? 'Choose another t-shirt model below, switch to Banner, or checkout together.'
+                      : 'Pilih model kaos berikutnya di bawah, pilih Banner di Kembali ke Layanan, atau langsung checkout DP gabungan.'}
+                  </p>
+                </div>
+              </div>
+              <Link
+                to="/keranjang"
+                className="btn-gradient-primary px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-1.5 shrink-0 shadow-md shadow-primary/25"
+              >
+                <ShoppingCart size={14} />
+                <span>{isEn ? 'Checkout Cart & Pay DP →' : 'Buka Keranjang & Bayar DP →'}</span>
+              </Link>
+            </div>
+          )}
+
           {/* Section Header */}
           <div className="text-center mb-10 sm:mb-14">
             <ScrollReveal>
@@ -259,12 +295,12 @@ export default function ShirtModelSelectPage() {
                         </div>
                       </div>
 
-                      {/* Image Showcase (Compact Height) */}
-                      <div className="relative w-full h-48 sm:h-56 overflow-hidden bg-[#18111d] flex items-center justify-center">
+                      {/* Image Showcase (Full Collar & Sleeves Visible) */}
+                      <div className="relative w-full aspect-[5/4] overflow-hidden bg-[#18111d] flex items-center justify-center">
                         <img
                           src={model.image}
                           alt={model.name}
-                          className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+                          className="w-full h-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-105"
                           loading="lazy"
                         />
                         <div className="absolute inset-0 bg-gradient-to-t from-[#150d1a] via-[#150d1a]/25 to-transparent pointer-events-none" />

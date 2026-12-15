@@ -1,14 +1,14 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { toPng, toBlob } from 'html-to-image';
 import {
   Printer, Copy, Check, X, Sparkles, Scissors, QrCode, Tag, ArrowRight,
-  Download, Share2, Receipt, Loader2
+  Download, Share2, Receipt, Loader2, CheckCircle
 } from 'lucide-react';
 import { formatRupiah } from '../../utils/formatRupiah';
 import { getImageUrl } from '../../utils/getImageUrl';
 import { useToast } from '../ui/Toast';
-import { getCleanConfigItems, formatConfigSummary, generateReceiptPlainText } from '../../utils/orderReceiptHelper';
+import { getCleanConfigItems, formatConfigSummary, generateReceiptPlainText, groupOrderItems } from '../../utils/orderReceiptHelper';
 import { useThemeStore } from '../../store/themeStore';
 import { WA_URL } from '../../constants/whatsapp';
 
@@ -72,6 +72,7 @@ export default function OrderReceipt({
   mode = 'card', // 'card' | 'modal'
   onClose = null,
   language = 'id',
+  successBanner = null,
 }) {
   const toast = useToast();
   const { theme } = useThemeStore();
@@ -80,6 +81,15 @@ export default function OrderReceipt({
   const [copied, setCopied] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [sharing, setSharing] = useState(false);
+
+  useEffect(() => {
+    if (mode !== 'modal' || !onClose) return;
+    const handleKey = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [mode, onClose]);
 
   // Normalize data whether it's coming from database `order` or draft `orderDraft`
   const isDraftMode = Boolean(!order && orderDraft);
@@ -109,10 +119,20 @@ export default function OrderReceipt({
     : (language === 'en' ? 'Store Pickup' : 'Ambil di Toko');
   const customerAddress = order?.address || orderDraft?.customerData?.address || '';
 
+  // Product Groups (supports multiple different products/services in one receipt!)
+  const orderGroups = !isDraftMode && order ? groupOrderItems(order.items || [], order.notes || '') : [];
+  const isMultiProduct = orderGroups.length > 1;
+
   // Service & Config
-  const serviceName = order?.items?.[0]?.service?.name || orderDraft?.selectedService?.name || 'Sablon Kaos';
+  const serviceName = isMultiProduct
+    ? (language === 'en' ? `${orderGroups.length} Products / Services` : `${orderGroups.length} Produk / Layanan`)
+    : (order?.items?.[0]?.service?.name || order?.items?.[0]?.product?.name || order?.items?.[0]?.product_name || orderDraft?.selectedService?.name || 'Sablon Kaos');
+  const isBannerService = !isMultiProduct && (serviceName || '').toLowerCase().includes('banner');
+  const unitLabel = isMultiProduct
+    ? (orderGroups.every((g) => g.isBanner) ? 'banner' : orderGroups.some((g) => g.isBanner) ? 'item' : 'pcs')
+    : (isBannerService ? 'banner' : 'pcs');
   const config = orderDraft?.config || {};
-  const shirtModelLabel = config.shirtModel || order?.items?.[0]?.shirt_model || '';
+  const shirtModelLabel = !isMultiProduct ? (config.shirtModel || order?.items?.[0]?.shirt_model || '') : '';
   const cleanSpecs = isDraftMode ? getCleanConfigItems(config, language) : [];
   const configSummaryText = isDraftMode ? formatConfigSummary(config, language) : (order?.notes || '');
   const formatAreaLabel = (raw) =>
@@ -169,7 +189,9 @@ export default function OrderReceipt({
       remaining = Math.max(0, total - dp);
     }
 
-    totalQty = (order.items || []).reduce((acc, it) => acc + Number(it.quantity || 0), 0);
+    totalQty = orderGroups.length > 0
+      ? orderGroups.reduce((acc, g) => acc + Number(g.groupQty || 0), 0)
+      : (order.items || []).reduce((acc, it) => acc + Number(it.quantity || 0), 0);
     breakdownRows = (order.items || []).map((it) => ({
       size: it.size || it.variant_label || 'Standar',
       qty: it.quantity,
@@ -203,6 +225,7 @@ export default function OrderReceipt({
       configSummary: configSummaryText,
       printAreas,
       breakdown: breakdownRows,
+      productGroups: isMultiProduct ? orderGroups : null,
       subtotal,
       shipping,
       areaSurcharge,
@@ -344,14 +367,23 @@ export default function OrderReceipt({
         document.body.removeChild(link);
 
         const waText = encodeURIComponent(
-          `*STRUK PESANAN DREAMCATCHER APPAREL*\n\n` +
-          `🧾 No. Struk: *${receiptNumber}*\n` +
-          `👤 Pemesan: *${customerName}*\n` +
-          `📦 Layanan: *${serviceName}* (${totalQty} pcs)\n` +
-          `💰 Total Tagihan: *${formatRupiah(total)}*\n` +
-          `💵 DP 50%: *${formatRupiah(dp)}*\n` +
-          `📅 Waktu: *${orderDate}*\n\n` +
-          `Gambar struk otomatis tersimpan di perangkat saya.`
+          language === 'en'
+            ? `*DREAMCATCHER APPAREL ORDER RECEIPT*\n\n` +
+              `🧾 Receipt No: *${receiptNumber}*\n` +
+              `👤 Customer: *${customerName}*\n` +
+              `📦 Service: *${serviceName}* (${totalQty} ${unitLabel})\n` +
+              `💰 Grand Total: *${formatRupiah(total)}*\n` +
+              `💵 50% DP: *${formatRupiah(dp)}*\n` +
+              `📅 Time: *${orderDate}*\n\n` +
+              `Receipt image has been automatically saved to my device.`
+            : `*STRUK PESANAN DREAMCATCHER APPAREL*\n\n` +
+              `🧾 No. Struk: *${receiptNumber}*\n` +
+              `👤 Pemesan: *${customerName}*\n` +
+              `📦 Layanan: *${serviceName}* (${totalQty} ${unitLabel})\n` +
+              `💰 Total Tagihan: *${formatRupiah(total)}*\n` +
+              `💵 DP 50%: *${formatRupiah(dp)}*\n` +
+              `📅 Waktu: *${orderDate}*\n\n` +
+              `Gambar struk otomatis tersimpan di perangkat saya.`
         );
 
         const waUrl = customerPhone && customerPhone !== '-' 
@@ -389,13 +421,13 @@ export default function OrderReceipt({
     }
     if (paymentStatus === 'dp') {
       return {
-        text: 'DP 50% TERVERIFIKASI',
+        text: language === 'en' ? '50% DP VERIFIED' : 'DP 50% TERVERIFIKASI',
         color: 'border-blue-500/60 text-blue-400 bg-blue-500/10',
       };
     }
     if (paymentStatus === 'waiting_verification') {
       return {
-        text: 'MENUNGGU VERIFIKASI',
+        text: language === 'en' ? 'AWAITING VERIFICATION' : 'MENUNGGU VERIFIKASI',
         color: 'border-amber-500/60 text-amber-400 bg-amber-500/10',
       };
     }
@@ -517,14 +549,14 @@ export default function OrderReceipt({
                   {shirtModelLabel}
                 </p>
               )}
-              {!isDraftMode && configSummaryText && (
+              {!isDraftMode && !isMultiProduct && configSummaryText && (
                 <p className="text-[10px] opacity-70 mt-1 leading-relaxed">
                   {configSummaryText}
                 </p>
               )}
             </div>
             <span className="text-xs font-bold bg-current/5 px-2 py-0.5 rounded tabular-nums shrink-0">
-              {totalQty} pcs
+              {totalQty} {unitLabel}
             </span>
           </div>
 
@@ -542,8 +574,8 @@ export default function OrderReceipt({
             </div>
           )}
 
-          {/* Print Area Mini Chips */}
-          {printAreas.length > 0 && (
+          {/* Print Area Mini Chips (single product mode) */}
+          {!isMultiProduct && printAreas.length > 0 && (
             <div className="pt-2 border-t border-dotted border-current/15 space-y-1.5">
               <span className="text-[10px] uppercase font-bold tracking-wider opacity-60 block">
                 {language === 'en' ? 'Print Areas:' : 'Area Cetak Sablon:'}
@@ -572,26 +604,66 @@ export default function OrderReceipt({
           )}
         </div>
 
-        {/* Per-Size Breakdown Table (Clean Proportional Columns) */}
-        <div className="border-t border-dashed border-current/25 pt-2">
-          <div className="flex items-center text-[10px] font-bold opacity-60 uppercase pb-1 border-b border-current/15">
-            <span className="w-16 shrink-0">{language === 'en' ? 'Size' : 'Ukuran'}</span>
-            <span className="w-14 text-center shrink-0">Qty</span>
-            <span className="flex-1 text-right">{language === 'en' ? 'Price' : 'Harga'}</span>
-            <span className="flex-1 text-right">{language === 'en' ? 'Subtotal' : 'Subtotal'}</span>
-          </div>
+        {/* Breakdown: Multi-Product Sections OR Single-Product Size Table */}
+        {isMultiProduct ? (
+          <div className="border-t border-dashed border-current/25 pt-2.5 space-y-2.5">
+            {orderGroups.map((grp, gIdx) => (
+              <div key={gIdx} className="rounded-xl border border-current/15 bg-current/[0.03] p-2.5 space-y-1.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-bold leading-snug">
+                      <span className="text-primary mr-1">#{gIdx + 1}</span>
+                      {grp.title}
+                    </p>
+                    {grp.printAreas.length > 0 && (
+                      <p className="text-[9px] opacity-65 mt-0.5">
+                        {grp.printAreas.map((pa) => `${formatAreaLabel(pa.position)} (${pa.printSize})`).join(' · ')}
+                      </p>
+                    )}
+                  </div>
+                  <span className="text-[10px] font-bold bg-primary/10 text-primary px-1.5 py-0.5 rounded shrink-0 tabular-nums">
+                    {grp.groupQty} {grp.unitLabel}
+                  </span>
+                </div>
 
-          <div className="divide-y divide-current/5 text-[11px] py-1">
-            {breakdownRows.map((row, idx) => (
-              <div key={idx} className="flex items-center py-1.5">
-                <span className="w-16 shrink-0 font-bold">{row.size}</span>
-                <span className="w-14 text-center shrink-0 opacity-80 tabular-nums">{row.qty} pcs</span>
-                <span className="flex-1 text-right opacity-80 text-[10px] tabular-nums">{formatRupiah(row.unitPrice)}</span>
-                <span className="flex-1 text-right font-bold tabular-nums">{formatRupiah(row.subtotal)}</span>
+                <div className="divide-y divide-current/5 text-[10.5px] border-t border-current/10 pt-1">
+                  {grp.rows.map((r, rIdx) => (
+                    <div key={rIdx} className="flex items-center justify-between py-1 gap-2">
+                      <span className="font-medium truncate flex-1">{r.label || r.size}</span>
+                      <span className="opacity-75 tabular-nums shrink-0">{r.qty} × {formatRupiah(r.unitPrice)}</span>
+                      <span className="font-bold tabular-nums shrink-0">{formatRupiah(r.subtotal)}</span>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="flex justify-between items-center text-[11px] font-bold pt-1 border-t border-dashed border-current/15">
+                  <span className="opacity-70">{language === 'en' ? `Product #${gIdx + 1} Subtotal` : `Subtotal Produk #${gIdx + 1}`}</span>
+                  <span className="text-primary tabular-nums">{formatRupiah(grp.groupSubtotal)}</span>
+                </div>
               </div>
             ))}
           </div>
-        </div>
+        ) : (
+          <div className="border-t border-dashed border-current/25 pt-2">
+            <div className="flex items-center text-[10px] font-bold opacity-60 uppercase pb-1 border-b border-current/15">
+              <span className="w-16 shrink-0">{language === 'en' ? 'Size' : 'Ukuran'}</span>
+              <span className="w-14 text-center shrink-0">Qty</span>
+              <span className="flex-1 text-right">{language === 'en' ? 'Price' : 'Harga'}</span>
+              <span className="flex-1 text-right">{language === 'en' ? 'Subtotal' : 'Subtotal'}</span>
+            </div>
+
+            <div className="divide-y divide-current/5 text-[11px] py-1">
+              {breakdownRows.map((row, idx) => (
+                <div key={idx} className="flex items-center py-1.5">
+                  <span className="w-16 shrink-0 font-bold">{row.size}</span>
+                  <span className="w-14 text-center shrink-0 opacity-80 tabular-nums">{row.qty} {unitLabel}</span>
+                  <span className="flex-1 text-right opacity-80 text-[10px] tabular-nums">{formatRupiah(row.unitPrice)}</span>
+                  <span className="flex-1 text-right font-bold tabular-nums">{formatRupiah(row.subtotal)}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Additional Charges / Surcharges if any */}
         {areaSurcharge > 0 && (
@@ -604,7 +676,7 @@ export default function OrderReceipt({
         {/* Cost Calculation & Grand Total */}
         <div className="border-t-2 border-dashed border-current/30 pt-3 space-y-1.5 text-xs">
           <div className="flex justify-between items-center opacity-80">
-            <span>{language === 'en' ? `Subtotal (${totalQty} pcs):` : `Subtotal Produk (${totalQty} pcs):`}</span>
+            <span>{language === 'en' ? `Subtotal (${totalQty} ${unitLabel}):` : `Subtotal Produk (${totalQty} ${unitLabel}):`}</span>
             <span className="font-semibold tabular-nums">{formatRupiah(subtotal)}</span>
           </div>
 
@@ -628,7 +700,7 @@ export default function OrderReceipt({
             </div>
             <div className="text-right">
               <span className="text-[11px] opacity-70 whitespace-nowrap font-medium">
-                {totalQty} {language === 'en' ? 'items' : 'item pakaian'}
+                {totalQty} {isBannerService ? (language === 'en' ? 'banner(s)' : 'banner') : (language === 'en' ? 'items' : 'item pakaian')}
               </span>
             </div>
           </div>
@@ -740,19 +812,25 @@ export default function OrderReceipt({
       >
         <div className="relative w-full max-w-[420px] sm:max-w-md my-auto space-y-3 pb-8">
           {/* Top Modal Header */}
-          <div className="no-print bg-[#1a1222] border border-white/15 p-3.5 sm:p-4 rounded-2xl flex items-center justify-between shadow-2xl backdrop-blur-xl">
+          <div className={`no-print border p-3.5 sm:p-4 rounded-2xl flex items-center justify-between shadow-2xl backdrop-blur-xl ${
+            isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#1a1222] border-white/15 text-white'
+          }`}>
             <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-primary/20 border border-primary/30 flex items-center justify-center text-primary">
+              <div className="w-9 h-9 rounded-xl bg-primary/15 border border-primary/30 flex items-center justify-center text-primary">
                 <Receipt size={18} />
               </div>
               <div>
                 <h3
-                  className="font-heading text-sm sm:text-base text-white tracking-wider"
+                  className={`font-heading text-sm sm:text-base tracking-wider ${
+                    isLight ? 'text-slate-900' : 'text-white'
+                  }`}
                   style={{ fontFamily: "'Bebas Neue', 'Poppins', sans-serif" }}
                 >
                   {language === 'en' ? 'OFFICIAL RECEIPT' : 'STRUK PEMBAYARAN RESMI'}
                 </h3>
-                <p className="text-[10px] text-gray-400 font-sans font-semibold tracking-wide">{receiptNumber}</p>
+                <p className={`text-[10px] font-sans font-semibold tracking-wide ${
+                  isLight ? 'text-slate-500' : 'text-gray-400'
+                }`}>{receiptNumber}</p>
               </div>
             </div>
 
@@ -760,7 +838,11 @@ export default function OrderReceipt({
               <button
                 type="button"
                 onClick={onClose}
-                className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 active:scale-95 text-white flex items-center justify-center transition-colors cursor-pointer border border-white/10"
+                className={`w-9 h-9 rounded-full active:scale-95 flex items-center justify-center transition-colors cursor-pointer border ${
+                  isLight
+                    ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
+                    : 'bg-white/10 hover:bg-white/20 text-white border-white/10'
+                }`}
                 title={language === 'en' ? 'Close' : 'Tutup'}
               >
                 <X size={18} />
@@ -768,15 +850,55 @@ export default function OrderReceipt({
             )}
           </div>
 
+          {/* Payment Complete Highlight Banner (when opened right after payment) */}
+          {successBanner && (
+            <div className={`no-print border p-3.5 rounded-2xl flex items-center gap-3 shadow-xl backdrop-blur-xl ${
+              isLight
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                : 'bg-emerald-500/15 border-emerald-500/35 text-emerald-100'
+            }`}>
+              <div className="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-500 flex items-center justify-center shrink-0">
+                <CheckCircle size={19} />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className={`text-xs sm:text-sm font-bold leading-tight ${
+                  isLight ? 'text-emerald-800' : 'text-emerald-300'
+                }`}>
+                  {successBanner.title}
+                </p>
+                {successBanner.subtitle && (
+                  <p className={`text-[11px] mt-0.5 leading-snug ${
+                    isLight ? 'text-emerald-700' : 'text-emerald-100/80'
+                  }`}>
+                    {successBanner.subtitle}
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Top Action Buttons Toolbar */}
           {showActions && (
-            <div className="no-print bg-[#1a1222] border border-white/15 p-3 rounded-2xl flex flex-wrap items-center justify-center sm:justify-between gap-2 shadow-xl">
+            <div className={`no-print border p-3 rounded-2xl flex flex-wrap items-center justify-center sm:justify-between gap-2 shadow-xl ${
+              isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#1a1222] border-white/15 text-white'
+            }`}>
               {renderActionButtons()}
             </div>
           )}
 
           {/* Actual Receipt Paper for Print & Image Capture */}
           {receiptContent}
+
+          {/* Bottom Close Button */}
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="no-print w-full py-3 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-bold uppercase tracking-wider text-white transition-all cursor-pointer"
+            >
+              {language === 'en' ? 'Close Receipt' : 'Tutup Struk'}
+            </button>
+          )}
         </div>
       </div>,
       document.body

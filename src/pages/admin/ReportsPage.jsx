@@ -55,6 +55,7 @@ export default function ReportsPage() {
   const [chartViewMode, setChartViewMode] = useState('revenue'); // 'revenue' | 'orders'
   const [tableTab, setTableTab] = useState('daily'); // 'daily' | 'orders'
   const [showPrintModal, setShowPrintModal] = useState(false);
+  const [exportingExcel, setExportingExcel] = useState(false);
 
   const fetchReports = async (signal) => {
     setLoading(true);
@@ -122,139 +123,23 @@ export default function ReportsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filterNonce]);
 
-  const handleExportCSV = useCallback(() => {
+  const handleExportExcel = useCallback(async () => {
     if (!stats?.chart_data?.labels?.length && !stats?.orders_list?.length) {
       toast.warning('Tidak ada data laporan untuk diekspor.');
       return;
     }
 
-    const labels = stats?.chart_data?.labels || [];
-    const orderCounts = stats?.chart_data?.datasets?.[0]?.data || [];
-    const completedCounts = stats?.chart_data?.datasets?.[1]?.data || [];
-    const dailyRevenues = stats?.chart_data?.daily_revenues || stats?.chart_data?.datasets?.[2]?.data || [];
-
-    const totalOrdersCount = orderCounts.reduce((a, b) => a + b, 0);
-    const totalCompletedCount = completedCounts.reduce((a, b) => a + b, 0);
-    const totalRevenueSum = dailyRevenues.reduce((a, b) => a + b, 0);
-    const aovVal = totalCompletedCount > 0 ? Math.round(totalRevenueSum / totalCompletedCount) : 0;
-    const completionRateVal = totalOrdersCount > 0 ? Math.round((totalCompletedCount / totalOrdersCount) * 100) : 0;
-
-    const todayStr = new Date().toLocaleDateString('id-ID', {
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-
-    const escapeCell = (val) => {
-      if (val === null || val === undefined) return '""';
-      const s = String(val).replace(/"/g, '""');
-      return `"${s}"`;
-    };
-
-    const csvLines = [];
-
-    // 1. Business & Report Header
-    csvLines.push(['DREAMCATCHER CUSTOM APPAREL & SCREEN PRINTING STUDIO'].map(escapeCell).join(','));
-    csvLines.push(['LAPORAN PENJUALAN & ANALITIK KEUANGAN EKSEKUTIF'].map(escapeCell).join(','));
-    csvLines.push([`Periode: ${dateFrom ? `${dateFrom} s/d ${dateTo || 'Sekarang'}` : 'Semua Data / Default (Bulan Ini)'}`].map(escapeCell).join(','));
-    csvLines.push([`Waktu Unduh: ${todayStr} WIB`].map(escapeCell).join(','));
-    csvLines.push(['Otorisasi: Admin Studio Dreamcatcher (Verified Finance)'].map(escapeCell).join(','));
-    csvLines.push('');
-
-    // 2. Executive KPI Summary
-    csvLines.push(['=== RINGKASAN EKSEKUTIF / KPI ==='].map(escapeCell).join(','));
-    csvLines.push(['Indikator Kinerja', 'Nilai Angka (IDR / Qty)', 'Format Representasi', 'Keterangan'].map(escapeCell).join(','));
-    csvLines.push(['Total Pendapatan Riil', totalRevenueSum, formatRupiah(totalRevenueSum), 'Hanya dari pesanan berstatus Selesai'].map(escapeCell).join(','));
-    csvLines.push(['Total Volume Transaksi', totalOrdersCount, `${totalOrdersCount} Pesanan`, 'Total pesanan tercatat di periode terpilih'].map(escapeCell).join(','));
-    csvLines.push(['Pesanan Berhasil / Selesai', totalCompletedCount, `${totalCompletedCount} Pesanan`, `Tingkat keberhasilan: ${completionRateVal}%`].map(escapeCell).join(','));
-    csvLines.push(['Rata-rata Order (AOV)', aovVal, formatRupiah(aovVal), 'Rata-rata nilai belanja per pesanan selesai'].map(escapeCell).join(','));
-    csvLines.push('');
-
-    // 3. Daily Breakdown Table
-    csvLines.push(['=== REKAPITULASI PENJUALAN HARIAN ==='].map(escapeCell).join(','));
-    csvLines.push(['No.', 'Tanggal', 'Jumlah Pesanan', 'Pesanan Selesai', 'Pendapatan Riil (IDR)', 'Pendapatan Riil (Format)'].map(escapeCell).join(','));
-    labels.forEach((label, i) => {
-      const orders = orderCounts[i] || 0;
-      const completed = completedCounts[i] || 0;
-      const revenue = dailyRevenues[i] || 0;
-      csvLines.push([
-        i + 1,
-        escapeCell(label),
-        orders,
-        completed,
-        revenue,
-        escapeCell(formatRupiah(revenue)),
-      ].join(','));
-    });
-    csvLines.push([
-      'TOTAL',
-      escapeCell('TOTAL PERIODE'),
-      totalOrdersCount,
-      totalCompletedCount,
-      totalRevenueSum,
-      escapeCell(formatRupiah(totalRevenueSum)),
-    ].join(','));
-    csvLines.push('');
-
-    // 4. Detailed Orders List
-    if (stats?.orders_list?.length) {
-      csvLines.push(['=== RINCIAN TRANSAKSI PESANAN INDIVIDUAL ==='].map(escapeCell).join(','));
-      csvLines.push([
-        'No.',
-        'Kode Pesanan',
-        'Tanggal Dibuat',
-        'Nama Pelanggan',
-        'Email',
-        'No. Telepon / WA',
-        'Rincian Item / Sablon',
-        'Metode Pengiriman',
-        'Status Pesanan',
-        'Status Bayar',
-        'Subtotal (IDR)',
-        'Ongkir (IDR)',
-        'Total Tagihan (IDR)',
-        'Total Tagihan (Format)',
-      ].map(escapeCell).join(','));
-
-      stats.orders_list.forEach((o, idx) => {
-        const itemDetail = o.items_summary || (o.items?.map(it => `${it.product_name || 'Kaos'} (${it.quantity || 1} pcs)`).join('; ') || '-');
-        const deliveryLabel = o.delivery_method === 'pickup' ? 'Ambil di Toko' : 'Kurir / Ekspedisi';
-        const formattedDate = o.created_at ? new Date(o.created_at).toLocaleDateString('id-ID') : '-';
-        const subtotal = o.subtotal ?? (Number(o.total_price || 0) - Number(o.shipping_cost || 0));
-        const shipping = Number(o.shipping_cost || 0);
-        const totalPrice = Number(o.total_price || 0);
-
-        csvLines.push([
-          idx + 1,
-          escapeCell(o.order_code),
-          escapeCell(formattedDate),
-          escapeCell(o.customer_name),
-          escapeCell(o.customer_email),
-          escapeCell(o.phone || '-'),
-          escapeCell(itemDetail),
-          escapeCell(deliveryLabel),
-          escapeCell(o.status),
-          escapeCell(o.payment_status || '-'),
-          subtotal,
-          shipping,
-          totalPrice,
-          escapeCell(formatRupiah(totalPrice)),
-        ].join(','));
-      });
+    setExportingExcel(true);
+    try {
+      const { exportSalesReportToExcel } = await import('../../utils/exportSalesExcel');
+      await exportSalesReportToExcel({ stats, dateFrom, dateTo });
+      toast.success('Laporan penjualan Excel (.xlsx) berhasil diunduh!');
+    } catch (err) {
+      console.error('Excel export failed:', err);
+      toast.error('Gagal membuat file Excel. Silakan coba lagi.');
+    } finally {
+      setExportingExcel(false);
     }
-
-    const csvContent = '\uFEFF' + csvLines.join('\r\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    const today = new Date().toISOString().slice(0, 10);
-    link.href = url;
-    link.download = `laporan-penjualan-dreamcatcher-${dateFrom || 'awal'}-sd-${dateTo || today}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
-    toast.success('Laporan penjualan profesional berhasil diekspor ke CSV/Excel!');
   }, [stats, dateFrom, dateTo, toast]);
 
   const getChartTitle = () => {
@@ -322,13 +207,13 @@ export default function ReportsPage() {
               <span>Cetak / PDF Laporan</span>
             </button>
             <button
-              onClick={handleExportCSV}
-              disabled={loading || !hasChartData}
+              onClick={handleExportExcel}
+              disabled={loading || exportingExcel || (!hasChartData && !stats?.orders_list?.length)}
               className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-primary to-[#ff60a8] hover:brightness-110 active:scale-95 text-white text-xs font-bold uppercase tracking-wider flex items-center gap-2 shadow-lg shadow-primary/30 transition-all cursor-pointer border-none disabled:opacity-40 disabled:cursor-not-allowed"
-              title="Unduh data dalam format CSV untuk Excel / Spreadsheet"
+              title="Unduh laporan penjualan dalam format Excel (.xlsx) rapi & berwarna"
             >
-              <Download size={15} />
-              <span>Export CSV / Excel</span>
+              <Download size={15} className={exportingExcel ? 'animate-bounce' : ''} />
+              <span>{exportingExcel ? 'Membuat Excel...' : 'Export Excel (.xlsx)'}</span>
             </button>
           </div>
         </div>
@@ -957,7 +842,7 @@ export default function ReportsPage() {
           dateTo={dateTo}
           chartTitle={getChartTitle()}
           onClose={() => setShowPrintModal(false)}
-          onExportCSV={handleExportCSV}
+          onExportCSV={handleExportExcel}
         />
       )}
     </ErrorBoundary>

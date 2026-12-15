@@ -23,7 +23,11 @@ const getStudioStorageKey = (userId) =>
 
 function readPersistedState(userId) {
   try {
-    return JSON.parse(localStorage.getItem(getStudioStorageKey(userId))) || {};
+    const saved = JSON.parse(localStorage.getItem(getStudioStorageKey(userId))) || {};
+    if (saved.generatedDesign?.imageUrl?.startsWith('blob:')) {
+      saved.generatedDesign = null;
+    }
+    return saved;
   } catch {
     return {};
   }

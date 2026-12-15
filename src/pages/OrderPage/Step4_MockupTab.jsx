@@ -1,658 +1,725 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { Lock, RotateCw, Pause, ZoomIn, ZoomOut, RotateCcw, Image as ImageIcon, Layers } from 'lucide-react';
 import { useLanguageStore } from '../../store/languageStore';
-import Icon from '../../components/ui/Icon';
+import { useThemeStore } from '../../store/themeStore';
 import ShirtRenderer from '../../components/design-studio/ShirtRenderer';
 import { getImageUrl } from '../../utils/getImageUrl';
-import { PRINT_SIZES, PRINT_POSITIONS } from '../../constants/printPlacements';
+import { PRINT_SIZES, PRINT_POSITIONS, resolveShirtColorHex } from '../../constants/printPlacements';
 
-const TSHIRT_COLORS = [
-  { id: 'white', label: 'Putih', hex: '#ffffff' },
-  { id: 'black', label: 'Hitam', hex: '#111111' },
-  { id: 'navy', label: 'Navy', hex: '#1a2744' },
-  { id: 'grey', label: 'Abu', hex: '#555555' },
-  { id: 'red', label: 'Merah', hex: '#cc2222' },
-  { id: 'army', label: 'Army', hex: '#4a5c3a' },
-  { id: 'maroon', label: 'Maroon', hex: '#6b1d1d' },
-  { id: 'brown', label: 'Coklat', hex: '#5c3d2e' },
+const COLOR_HEX_LABELS = [
+  { label: 'Putih', hex: '#ffffff' },
+  { label: 'Hitam', hex: '#141417' },
+  { label: 'Abu-abu', hex: '#8c929c' },
+  { label: 'Navy', hex: '#172554' },
+  { label: 'Merah', hex: '#dc2626' },
+  { label: 'Maroon', hex: '#7f1d1d' },
+  { label: 'Biru Royal', hex: '#2563eb' },
+  { label: 'Biru Muda', hex: '#60a5fa' },
+  { label: 'Hijau Army', hex: '#4a5c3a' },
+  { label: 'Hijau Botol', hex: '#166534' },
+  { label: 'Kuning', hex: '#eab308' },
+  { label: 'Orange', hex: '#f97316' },
+  { label: 'Cream', hex: '#fef3c7' },
+  { label: 'Coklat', hex: '#6b4226' },
+  { label: 'Ungu', hex: '#7c3aed' },
+  { label: 'Pink', hex: '#ec4899' },
 ];
 
 const getViewPresets = (language) => [
-  { label: language === 'en' ? 'Front' : 'Depan', angle: 0 },
-  { label: language === 'en' ? 'Left' : 'Kiri', angle: 90 },
-  { label: language === 'en' ? 'Back' : 'Belakang', angle: 180 },
-  { label: language === 'en' ? 'Right' : 'Kanan', angle: 270 },
+  { id: 'front', label: language === 'en' ? 'Front' : 'Depan', angle: 0 },
+  { id: 'left', label: language === 'en' ? 'Left' : 'Kiri', angle: 90 },
+  { id: 'back', label: language === 'en' ? 'Back' : 'Belakang', angle: 180 },
+  { id: 'right', label: language === 'en' ? 'Right' : 'Kanan', angle: 270 },
 ];
 
-const ZOOM_MIN = 0.4;
-const ZOOM_MAX = 3;
-
+const ZOOM_MIN = 0.55;
+const ZOOM_MAX = 2.5;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-
-function snapAngle(v) {
-  const n = Math.round(v / 90) * 90;
-  return Math.abs(v - n) <= 5 ? n : v;
-}
 
 function resolveDesignUrl(url) {
   if (!url) return null;
-  if (url.startsWith('blob:') || url.startsWith('data:') || url.startsWith('http://') || url.startsWith('https://')) return url;
+  if (url.startsWith('blob:') || url.startsWith('data:') || url.startsWith('http://') || url.startsWith('https://')) {
+    return url;
+  }
   return getImageUrl(url);
 }
 
-// Step 2 stores position values in backend format (underscores, e.g.
-// "standar_depan") while the renderer constants use hyphens
-// ("standar-depan"). Normalize so lookup always matches.
 function normalizePositionId(id) {
   if (!id) return null;
-  return String(id).replace(/_/g, '-');
-}
-
-// Extract the actual print size in cm as chosen in Step 2. Preset values are
-// stored literally as "WxH" (e.g. "20x13"), custom ones as "custom_{W}x{H}" with
-// the numeric fields in customWidth/customHeight.
-function parseSizeCm(area) {
-  const raw = area?.printSize || '';
-  if (raw.includes('custom')) {
-    const w = parseFloat(area.customWidth);
-    const h = parseFloat(area.customHeight);
-    if (Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0) return { widthCm: w, heightCm: h };
-    return null;
-  }
-  const m = String(raw).match(/^(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)$/);
-  if (m) return { widthCm: parseFloat(m[1]), heightCm: parseFloat(m[2]) };
-  return null;
-}
-
-function getPositionLabel(printAreas, areaIndex, td) {
-  const pos = normalizePositionId(printAreas[areaIndex]?.position);
-  const found = pos ? PRINT_POSITIONS.find((p) => p.id === pos) : null;
-  return found?.label ? (td ? td(found.label) : found.label) : `Area ${areaIndex + 1}`;
+  return String(id).trim().toLowerCase().replace(/_/g, '-');
 }
 
 function isBackPosition(positionId) {
   return ['standar-belakang', 'punggung-atas'].includes(positionId);
 }
 
-function createLayerFromArea(area, areaIndex) {
-  const positionId = normalizePositionId(area.position);
-  const uv = positionId ? PRINT_POSITIONS.find((p) => p.id === positionId) : null;
+function angleForPosition(positionId) {
+  if (positionId === 'lengan-kiri') return 90;
+  if (positionId === 'lengan-kanan') return 270;
+  if (isBackPosition(positionId)) return 180;
+  return 0;
+}
+
+function parseSizeCm(area) {
+  const raw = String(area?.printSize || '').trim();
+  const lower = raw.toLowerCase();
+
+  if (lower.includes('custom')) {
+    const w = parseFloat(area?.customWidth);
+    const h = parseFloat(area?.customHeight);
+    if (Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0) {
+      return { widthCm: w, heightCm: h };
+    }
+    const inlineMatch = lower.match(/(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)/);
+    if (inlineMatch) {
+      return { widthCm: parseFloat(inlineMatch[1]), heightCm: parseFloat(inlineMatch[2]) };
+    }
+    return { widthCm: 20, heightCm: 13 };
+  }
+
+  const presetAlias = PRINT_SIZES.find((s) => s.id === lower);
+  if (presetAlias) {
+    return { widthCm: presetAlias.widthCm, heightCm: presetAlias.heightCm };
+  }
+
+  const m = lower.match(/(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)/);
+  if (m) {
+    return { widthCm: parseFloat(m[1]), heightCm: parseFloat(m[2]) };
+  }
+
+  return { widthCm: 20, heightCm: 13 };
+}
+
+function formatSizeDisplay(area, language) {
+  const raw = String(area?.printSize || '').trim();
+  const lower = raw.toLowerCase();
+  const dims = parseSizeCm(area);
+  if (!dims) return '-';
+  const tagMap = { '20x13': 'A5', '28x20': 'A4', '28x40': 'A3', a5: 'A5', a4: 'A4', a3: 'A3' };
+  if (lower.includes('custom')) {
+    return `${dims.widthCm} × ${dims.heightCm} cm (${language === 'en' ? 'Custom' : 'Kustom'})`;
+  }
+  const tag = tagMap[lower];
+  return tag ? `${dims.widthCm} × ${dims.heightCm} cm (${tag})` : `${dims.widthCm} × ${dims.heightCm} cm`;
+}
+
+function getPositionLabel(area, index, td) {
+  const posId = normalizePositionId(area?.position);
+  const found = posId ? PRINT_POSITIONS.find((p) => p.id === posId) : null;
+  const label = found?.label || `Area ${index + 1}`;
+  return td ? td(label) : label;
+}
+
+function createInitialLayer(area, areaIndex) {
+  const positionId = normalizePositionId(area?.position) || 'standar-depan';
+  const uv = PRINT_POSITIONS.find((p) => p.id === positionId) || PRINT_POSITIONS[0];
   const isBack = isBackPosition(positionId);
+  const sizeCm = parseSizeCm(area);
+
+  // Conservative approximate pre-load scale matching typical bodyW (~0.7*spanX / 55cm)
+  const fallbackScale = clamp((sizeCm.widthCm / 55) * 0.66, 0.08, 0.5);
 
   return {
-    id: `area-${areaIndex}-${Date.now()}`,
+    id: `preview-area-${areaIndex}-${positionId}-${area?.printSize || ''}`,
     areaIndex,
-    image: area.design?.imageUrl ? resolveDesignUrl(area.design.imageUrl) : null,
-    aspect: 1,
-    position_x: uv?.uvX || 0.5,
-    position_y: uv?.uvY || 0.45,
-    scale: 0.5,
+    image: resolveDesignUrl(area?.design?.imageUrl),
+    position_x: uv?.uvX ?? 0.5,
+    position_y: uv?.uvY ?? 0.45,
+    scale: fallbackScale,
     rotation: 0,
     side: isBack ? 'back' : 'front',
-    positionId: positionId || (isBack ? 'standar-belakang' : 'standar-depan'),
+    positionId,
+    _sizeCm: sizeCm,
+    _customWidth: area?.customWidth || '',
+    _customHeight: area?.customHeight || '',
   };
 }
 
-export default function Step4MockupTab({ printAreas, shirtColor, setShirtColor }) {
-  const { t, td, language } = useLanguageStore();
-  const [layers, setLayers] = useState([]);
-  const [selectedAreaIndex, setSelectedAreaIndex] = useState(0);
-  const [zoom, setZoom] = useState(1);
-  const [leftOpen, setLeftOpen] = useState(() => (typeof window !== 'undefined' ? window.innerWidth >= 768 : true));
-  const [rightOpen, setRightOpen] = useState(() => (typeof window !== 'undefined' ? window.innerWidth >= 1280 : false));
-  const [removeBg, setRemoveBg] = useState(false);
-  const viewContainerRef = useRef(null);
-  const spinYRef = useRef(0);
-  const zoomRef = useRef(1);
-  const rendererApiRef = useRef(null);
-  const dragRef = useRef(null);
-  const autoSizedRef = useRef(new Set());
+export default function Step4MockupTab({
+  printAreas = [],
+  shirtColor = '#ffffff',
+  shirtColorName,
+  shirtModelName,
+  sablonType,
+  isLongSleeve = false,
+}) {
+  const { td, language } = useLanguageStore();
+  const { theme } = useThemeStore();
+  const isLight = theme === 'light';
 
+  const modelSrc = isLongSleeve ? 'long_sleeve' : 'low_poly';
   const areas = printAreas || [];
-  const activeLayer = layers[selectedAreaIndex] || null;
+  const resolvedHex = resolveShirtColorHex(shirtColorName || shirtColor, shirtColor || '#ffffff');
 
-  // Init layers from printAreas
+  const [selectedAreaIndex, setSelectedAreaIndex] = useState(0);
+  const [layers, setLayers] = useState([]);
+  const [zoom, setZoom] = useState(1);
+  const [activeAngle, setActiveAngle] = useState(() => {
+    const firstPos = normalizePositionId(areas[0]?.position);
+    return angleForPosition(firstPos);
+  });
+  const [autoRotate, setAutoRotate] = useState(false);
+  const [aspectTick, setAspectTick] = useState(0);
+
+  const viewContainerRef = useRef(null);
+  const rendererApiRef = useRef(null);
+  const spinYRef = useRef(activeAngle);
+  const zoomRef = useRef(1);
+  const dragRef = useRef(null);
+  const aspectMapRef = useRef(new Map());
+  const calibratedKeysRef = useRef(new Set());
+
+  // Sync layers strictly to Step 2 position/size + Step 3 uploaded/AI image
+  const areasSignature = areas
+    .map((a) => `${a.design?.imageUrl || ''}|${a.position || ''}|${a.printSize || ''}|${a.customWidth || ''}|${a.customHeight || ''}`)
+    .join('||');
+
   useEffect(() => {
-    const newLayers = areas.map((area, i) => {
-      const existing = layers[i];
-      // Preserve existing layer properties only if both the image and the chosen
-      // size match; otherwise re-create so position/scale follow Step 2.
-      const existingMatches =
-        existing &&
-        existing.image === resolveDesignUrl(area.design?.imageUrl) &&
-        JSON.stringify(parseSizeCm(area)) === JSON.stringify(existing._sizeCm || null);
-      if (existingMatches) return existing;
-      return { ...createLayerFromArea(area, i), _sizeCm: parseSizeCm(area) };
+    calibratedKeysRef.current.clear();
+    setLayers(areas.map((area, i) => createInitialLayer(area, i)));
+  }, [areasSignature, modelSrc]);
+
+  // Preload natural image aspect ratios so scale fits proportionally inside selected W x H cm
+  useEffect(() => {
+    let cancelled = false;
+    areas.forEach((area) => {
+      const url = resolveDesignUrl(area?.design?.imageUrl);
+      if (!url || aspectMapRef.current.has(url)) return;
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        if (cancelled) return;
+        const aspect = img.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : 1;
+        aspectMapRef.current.set(url, aspect);
+        setAspectTick((v) => v + 1);
+      };
+      img.onerror = () => {
+        if (!cancelled && !aspectMapRef.current.has(url)) {
+          aspectMapRef.current.set(url, 1);
+        }
+      };
+      img.src = url;
     });
-    setLayers(newLayers);
-  }, [areas.map((a) => a.design?.imageUrl).join(','), areas.map((a) => a.position).join(','), areas.map((a) => a.printSize).join(',')]);
+    return () => { cancelled = true; };
+  }, [areasSignature]);
 
-  // Once the renderer is ready (static frame loaded), apply each freshly created
-  // layer's scale from the size the customer picked in Step 2 (preset or custom
-  // WxH cm). Each layer is sized only once; later manual slider/preset tweaks
-  // keep working because the layer id is already tracked.
+  // Apply exact 3D garment placement (including sleeve zones) & chosen W x H cm scale once 3D frame + image aspect load
   useEffect(() => {
-    const pending = layers.filter((l) => l.image && !autoSizedRef.current.has(l.id));
-    if (pending.length === 0) return undefined;
+    const hasImg = layers.some((l) => l.image);
+    if (!hasImg) return undefined;
 
     let cancelled = false;
-    let timer;
+    let timer = null;
 
-    const tryApply = () => {
+    const tryCalibrate = () => {
       const api = rendererApiRef.current;
-      const ff = api?.getFrameFactors?.() || null;
+      const ff = api?.getFrameFactors?.();
+      const zones = api?.getZones?.();
       if (!ff) return false;
+
+      let changed = false;
       setLayers((prev) =>
         prev.map((l) => {
-          const area = (printAreas || [])[l.areaIndex];
-          const sizeCm = area ? parseSizeCm(area) : null;
-          if (!sizeCm || autoSizedRef.current.has(l.id)) return l;
-          autoSizedRef.current.add(l.id);
-          const scaleX = (sizeCm.widthCm * ff.factorX) / (ff.spanX || 1);
-          const scaleY = (sizeCm.heightCm * ff.factorY) / (ff.spanY || 1);
-          return { ...l, scale: clamp(Math.min(scaleX, scaleY), 0.05, 1.5) };
+          if (!l.image) return l;
+          const imgAspect = aspectMapRef.current.get(l.image) || api?.getLayerMetrics?.(l.id)?.aspect || 1;
+          const calKey = `${modelSrc}|${l.id}|${imgAspect.toFixed(3)}`;
+          if (calibratedKeysRef.current.has(calKey)) return l;
+
+          calibratedKeysRef.current.add(calKey);
+          const posId = l.positionId;
+          const uv = PRINT_POSITIONS.find((p) => p.id === posId) || PRINT_POSITIONS[0];
+          let posX = uv.uvX;
+          let posY = uv.uvY;
+
+          if ((posId === 'lengan-kiri' || posId === 'lengan-kanan') && zones) {
+            const z = zones.front?.[posId === 'lengan-kiri' ? 'leftSleeve' : 'rightSleeve'];
+            if (z) {
+              posX = (((z.minX + z.maxX) / 2) - ff.minX) / (ff.spanX || 1);
+              posY = (((z.minY + z.maxY) / 2) - ff.minY) / (ff.spanY || 1);
+            }
+          } else if (isLongSleeve && (posId === 'dada-kiri' || posId === 'dada-kanan')) {
+            // Keep chest pocket logos anchored to torso width rather than outer sleeve span
+            const bodyRatio = (ff.bodyW || ff.spanX * 0.52) / (ff.spanX || 1);
+            const relFromCenter = (uv.uvX - 0.5) / 0.60;
+            posX = 0.5 + relFromCenter * bodyRatio;
+          }
+
+          const sizeCm = l._sizeCm || { widthCm: 20, heightCm: 13 };
+          const maxWCan = sizeCm.widthCm * ff.factorX;
+          const maxHCan = sizeCm.heightCm * ff.factorY;
+          const fittedWCan = Math.min(maxWCan, maxHCan * imgAspect);
+          const exactScale = clamp(fittedWCan / (ff.spanX || 1), 0.05, 1.5);
+
+          changed = true;
+          return {
+            ...l,
+            position_x: posX,
+            position_y: posY,
+            scale: exactScale,
+          };
         }),
       );
-      return true;
+      return changed || layers.every((l) => !l.image || calibratedKeysRef.current.has(`${modelSrc}|${l.id}|${(aspectMapRef.current.get(l.image) || 1).toFixed(3)}`));
     };
 
-    if (tryApply()) return undefined;
+    if (tryCalibrate()) return undefined;
     timer = setInterval(() => {
       if (cancelled) return;
-      if (tryApply()) clearInterval(timer);
-    }, 120);
+      if (tryCalibrate()) clearInterval(timer);
+    }, 100);
+
     return () => {
       cancelled = true;
-      clearInterval(timer);
+      if (timer) clearInterval(timer);
     };
-  }, [layers, printAreas]);
+  }, [layers.length, areasSignature, aspectTick, modelSrc]);
 
-  const updateLayer = useCallback((areaIdx, patch) => {
-    setLayers((prev) => prev.map((l, i) => (i === areaIdx ? { ...l, ...patch } : l)));
-  }, []);
-
-  const setZoomClamped = (next) => {
-    const clamped = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, next));
-    setZoom(clamped);
-    zoomRef.current = clamped;
-  };
+  // Smooth auto-rotate loop when toggled on
+  useEffect(() => {
+    if (!autoRotate) return undefined;
+    let frameId = null;
+    const tick = () => {
+      if (!dragRef.current) {
+        let next = (spinYRef.current + 0.45) % 360;
+        if (next < 0) next += 360;
+        spinYRef.current = next;
+      }
+      frameId = requestAnimationFrame(tick);
+    };
+    frameId = requestAnimationFrame(tick);
+    return () => {
+      if (frameId) cancelAnimationFrame(frameId);
+    };
+  }, [autoRotate]);
 
   // Wheel = zoom
   useEffect(() => {
     const el = viewContainerRef.current;
-    if (!el) return;
+    if (!el) return undefined;
     const onWheel = (e) => {
       e.preventDefault();
-      setZoomClamped(zoomRef.current * (e.deltaY > 0 ? 0.92 : 1.08));
+      const next = clamp(zoomRef.current * (e.deltaY > 0 ? 0.92 : 1.08), ZOOM_MIN, ZOOM_MAX);
+      zoomRef.current = next;
+      setZoom(next);
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
   }, []);
 
-  // Pointer gestures: click design to move, drag empty to rotate
+  const setZoomClamped = (nextVal) => {
+    const next = clamp(nextVal, ZOOM_MIN, ZOOM_MAX);
+    zoomRef.current = next;
+    setZoom(next);
+  };
+
+  const setCameraPreset = (angle) => {
+    setAutoRotate(false);
+    spinYRef.current = angle;
+    setActiveAngle(angle);
+  };
+
+  // Read-only pointer interaction: dragging anywhere ALWAYS rotates the shirt 360° (never edits decals)
   const handlePointerDown = (e) => {
-    const api = rendererApiRef.current;
-    const pick = api?.pickLayer(e.clientX, e.clientY);
-    if (pick) {
-      // Find which area this layer belongs to
-      const idx = layers.findIndex((l) => l.id === pick.layerId);
-      if (idx >= 0) setSelectedAreaIndex(idx);
-      dragRef.current = { mode: 'move', layerId: pick.layerId };
-    } else {
-      dragRef.current = { mode: 'spin', startX: e.clientX, baseAngle: spinYRef.current };
-    }
+    setAutoRotate(false);
+    dragRef.current = { startX: e.clientX, baseAngle: spinYRef.current };
   };
 
   const handlePointerMove = (e) => {
     const d = dragRef.current;
     if (!d) return;
-    if (d.mode === 'spin') {
-      let next = (d.baseAngle + (e.clientX - d.startX) * 0.5) % 360;
-      if (next < 0) next += 360;
-      spinYRef.current = next;
-    } else if (d.mode === 'move') {
-      const uv = rendererApiRef.current?.pickSurfaceUv(e.clientX, e.clientY);
-      if (uv) {
-        updateLayer(selectedAreaIndex, {
-          position_x: uv.position_x,
-          position_y: uv.position_y,
-          side: uv.side,
-          positionId: undefined,
-        });
-      }
-    }
-  };
-
-  const handlePointerUp = () => { dragRef.current = null; };
-
-  const applyPositionPreset = (pos) => {
-    const isBack = isBackPosition(pos.id);
-    updateLayer(selectedAreaIndex, {
-      position_x: pos.uvX,
-      position_y: pos.uvY,
-      positionId: pos.id,
-      side: isBack ? 'back' : 'front',
-    });
-  };
-
-  const applySizePreset = (size) => {
-    if (!rendererApiRef.current) return;
-    const ff = rendererApiRef.current.getFrameFactors();
-    if (!ff) return;
-    const scaleX = (size.widthCm * ff.factorX) / (ff.spanX || 1);
-    const scaleY = (size.heightCm * ff.factorY) / (ff.spanY || 1);
-    const newScale = clamp(Math.min(scaleX, scaleY), 0.05, 1.5);
-    setLayers((prev) => prev.map((l, i) => (i === selectedAreaIndex ? { ...l, scale: newScale } : l)));
-  };
-
-  const autoFit = () => {
-    if (!rendererApiRef.current) return;
-    const zones = rendererApiRef.current.getZones();
-    if (!zones?.front?.body) return;
-    const ff = rendererApiRef.current.getFrameFactors();
-    if (!ff) return;
-    const bodyW = ff.bodyW * 0.8;
-    const bodyH = ff.bodyH * 0.8;
-    const imgAspect = activeLayer?.aspect || 1;
-    let fitW, fitH;
-    if (imgAspect > bodyW / bodyH) {
-      fitW = bodyW;
-      fitH = bodyW / imgAspect;
+    let next = (d.baseAngle + (e.clientX - d.startX) * 0.55) % 360;
+    if (next < 0) next += 360;
+    spinYRef.current = next;
+    const nearest = Math.round(next / 90) * 90 % 360;
+    if (Math.abs(((next - nearest + 540) % 360) - 180) <= 20) {
+      setActiveAngle(nearest);
     } else {
-      fitH = bodyH;
-      fitW = bodyH * imgAspect;
+      setActiveAngle(null);
     }
-    const sx = (fitW * ff.factorX) / (ff.spanX || 1);
-    const sy = (fitH * ff.factorY) / (ff.spanY || 1);
-    updateLayer(selectedAreaIndex, {
-      position_x: 0.5,
-      position_y: 0.45,
-      scale: clamp(Math.min(sx, sy), 0.05, 1.5),
-      rotation: 0,
-    });
   };
 
-  const nudgePosition = (dx, dy) => {
-    updateLayer(selectedAreaIndex, {
-      position_x: clamp((activeLayer?.position_x || 0.5) + dx, 0.1, 0.9),
-      position_y: clamp((activeLayer?.position_y || 0.45) + dy, 0.1, 0.9),
-    });
+  const handlePointerUp = () => {
+    dragRef.current = null;
+  };
+
+  const handleSelectArea = (index) => {
+    setSelectedAreaIndex(index);
+    const posId = normalizePositionId(areas[index]?.position);
+    setCameraPreset(angleForPosition(posId));
   };
 
   const hasDesigns = layers.some((l) => l.image);
+  const activeArea = areas[selectedAreaIndex] || areas[0] || {};
+  const activeLayer = layers[selectedAreaIndex] || layers[0] || null;
+  const resolvedColorLabel =
+    shirtColorName ||
+    COLOR_HEX_LABELS.find((c) => c.hex.toLowerCase() === resolvedHex.toLowerCase())?.label ||
+    (language === 'en' ? 'Selected Color' : 'Sesuai Pilihan');
 
   return (
-    <div className="flex flex-col gap-4 lg:h-[calc(100vh-15rem)] min-h-[640px]">
-      {/* Area Tabs above stage */}
-      {areas.length > 1 && (
-        <div className="flex items-center gap-2">
-          {areas.map((area, i) => {
-            const hasDesign = !!layers[i]?.image;
-            return (
-              <button
-                key={i}
-                onClick={() => setSelectedAreaIndex(i)}
-                className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-[12px] font-semibold transition-all border-2 ${
-                  selectedAreaIndex === i
-                    ? 'border-primary bg-primary/15 text-primary'
-                    : 'border-border bg-ink text-gray-light hover:border-primary/40'
-                }`}
-              >
-                {hasDesign && <div className="w-2 h-2 rounded-full bg-green-400" />}
-                <span>Area {i + 1}</span>
-                <span className="text-[10px] opacity-70">({getPositionLabel(areas, i, td)})</span>
-              </button>
-            );
-          })}
-        </div>
-      )}
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+      {/* LEFT / MAIN STAGE: Spacious Studio 3D Showcase (8 cols) */}
+      <div
+        className={`lg:col-span-8 relative rounded-2xl overflow-hidden border min-h-[470px] sm:min-h-[560px] flex flex-col ${
+          isLight
+            ? 'border-slate-300 bg-gradient-to-b from-slate-200 via-slate-100 to-slate-300/90 shadow-inner'
+            : 'border-white/10 bg-gradient-to-b from-[#1e122c] via-[#10091a] to-[#1a0f26] shadow-2xl'
+        }`}
+      >
+        {/* Studio Lighting & Cyclorama Ambient Layers */}
+        <div
+          className="absolute inset-0 pointer-events-none"
+          style={{
+            background: isLight
+              ? 'radial-gradient(ellipse 68% 58% at 50% 44%, rgba(255,255,255,0.92) 0%, rgba(226,232,240,0.4) 55%, rgba(148,163,184,0.22) 100%)'
+              : 'radial-gradient(ellipse 64% 56% at 50% 44%, rgba(255,255,255,0.13) 0%, rgba(236,74,150,0.09) 42%, rgba(9,5,15,0.75) 100%)',
+          }}
+        />
 
-      {/* Stage: 3D viewport fills it, panels float on top */}
-      <div className="relative flex-1 overflow-hidden rounded-xl bg-ink border border-border">
-        {/* LEFT: floating collapsible panel */}
-        <div className={`absolute left-3 top-3 bottom-3 z-30 rounded-xl border border-ink bg-ink/95 backdrop-blur shadow-xl transition-all duration-200 ${leftOpen ? 'w-[calc(100%-24px)] max-w-[280px] sm:w-[262px] flex flex-col' : 'w-9'}`}>
-          {leftOpen ? (
-            <>
-              <div className="flex items-center justify-between px-3 py-2 border-b border-border shrink-0">
-                <span className="text-fire text-[11px] font-medium tracking-[1px] uppercase">
-                  {language === 'en' ? 'Tools' : 'Alat'} {areas.length > 1 && `- Area ${selectedAreaIndex + 1}`}
-                </span>
-                <button type="button" onClick={() => setLeftOpen(false)} className="flex items-center gap-1 text-gray hover:text-white text-[11px] transition-colors p-1">
-                  <Icon name="chevron-right" size={12} /> {language === 'en' ? 'Hide' : 'Sembunyikan'}
+        {/* Subtle Architectural Floor Perspective & Pedestal Ring */}
+        <div className="absolute inset-x-0 bottom-0 h-36 pointer-events-none flex flex-col items-center justify-end pb-9">
+          <div
+            className="w-[72%] max-w-[340px] h-12 rounded-[100%] relative flex items-center justify-center"
+            style={{
+              background: isLight
+                ? 'radial-gradient(ellipse at center, rgba(15,23,42,0.16) 0%, rgba(15,23,42,0.04) 55%, transparent 75%)'
+                : 'radial-gradient(ellipse at center, rgba(0,0,0,0.72) 0%, rgba(236,74,150,0.14) 55%, transparent 75%)',
+            }}
+          >
+            <div
+              className={`w-[86%] h-7 rounded-[100%] border ${
+                isLight ? 'border-slate-400/30' : 'border-primary/25 shadow-[0_0_24px_rgba(236,74,150,0.16)]'
+              }`}
+            />
+          </div>
+        </div>
+
+        {/* Top Bar: View Angle Presets & Auto-Rotate (Zero Overlap) */}
+        <div className="relative z-20 flex flex-wrap items-center justify-between gap-2 px-3.5 pt-3.5">
+          <div
+            className={`inline-flex items-center gap-1 p-1 rounded-xl border backdrop-blur-md ${
+              isLight ? 'bg-white/85 border-slate-200 shadow-sm' : 'bg-black/45 border-white/10'
+            }`}
+          >
+            {getViewPresets(language).map((p) => {
+              const isActive = activeAngle === p.angle && !autoRotate;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => setCameraPreset(p.angle)}
+                  className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                    isActive
+                      ? 'bg-primary text-white shadow-sm'
+                      : isLight
+                      ? 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                      : 'text-zinc-300 hover:text-white hover:bg-white/10'
+                  }`}
+                >
+                  {p.label}
                 </button>
-              </div>
-              <div className="flex-1 overflow-y-auto p-3 space-y-4">
-                {/* Color Picker */}
-                <div>
-                  <label className="text-white text-[11px] font-medium tracking-[1px] uppercase mb-2 block">
-                    {language === 'en' ? 'T-Shirt Color' : 'Warna Kaos'}
-                  </label>
-                  <div className="flex flex-wrap gap-2">
-                    {TSHIRT_COLORS.map((c) => (
-                      <button
-                        key={c.id}
-                        onClick={() => setShirtColor(c.hex)}
-                        title={td(c.label)}
-                        className={`w-7 h-7 rounded-full border-2 transition-all ${
-                          shirtColor === c.hex ? 'border-primary ring-2 ring-primary/30 scale-110' : 'border-border hover:border-primary/50'
-                        } ${c.id === 'white' ? 'ring-1 ring-gray/30' : ''}`}
-                        style={{ backgroundColor: c.hex }}
-                      />
-                    ))}
-                  </div>
-                </div>
+              );
+            })}
+          </div>
 
-                {activeLayer?.image ? (
-                  <>
-                    {/* Position Presets */}
-                    <div>
-                      <label className="text-white text-[11px] font-medium tracking-[1px] uppercase mb-2 block">
-                        {language === 'en' ? 'Quick Position' : 'Posisi Cepat'}
-                      </label>
-                      <div className="grid grid-cols-2 gap-1.5">
-                        {PRINT_POSITIONS.map((pos) => (
-                          <button
-                            key={pos.id}
-                            onClick={() => applyPositionPreset(pos)}
-                            className={`px-2 py-1.5 rounded-lg text-[10px] font-medium transition-all ${
-                              activeLayer.positionId === pos.id
-                                ? 'bg-primary/15 text-primary border border-primary'
-                                : 'bg-ink border border-border text-gray-light hover:border-primary/40'
-                            }`}
-                          >
-                            {td(pos.label)}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Position Nudge */}
-                    <div>
-                      <label className="text-white text-[11px] font-medium tracking-[1px] uppercase mb-2 block">
-                        {language === 'en' ? 'Manual Position' : 'Posisi Manual'}
-                      </label>
-                      <div className="grid grid-cols-3 gap-1 mb-2">
-                        <div />
-                        <button onClick={() => nudgePosition(0, 0.02)} className="p-1.5 rounded bg-ink border border-border text-gray hover:text-white hover:border-primary/40"><Icon name="chevron-up" size={14} /></button>
-                        <div />
-                        <button onClick={() => nudgePosition(-0.02, 0)} className="p-1.5 rounded bg-ink border border-border text-gray hover:text-white hover:border-primary/40"><Icon name="chevron-left" size={14} /></button>
-                        <button onClick={() => updateLayer(selectedAreaIndex, { position_x: 0.5, position_y: 0.45 })} className="p-1.5 rounded bg-ink border border-border text-gray hover:text-white hover:border-primary/40 text-[10px]">⟲</button>
-                        <button onClick={() => nudgePosition(0.02, 0)} className="p-1.5 rounded bg-ink border border-border text-gray hover:text-white hover:border-primary/40"><Icon name="chevron-right" size={14} /></button>
-                        <div />
-                        <button onClick={() => nudgePosition(0, -0.02)} className="p-1.5 rounded bg-ink border border-border text-gray hover:text-white hover:border-primary/40"><Icon name="chevron-down" size={14} /></button>
-                        <div />
-                      </div>
-                      <div className="space-y-2">
-                        <div className="flex items-center gap-2">
-                          <label className="text-gray text-[10px] w-6">X</label>
-                          <input type="range" min="0.1" max="0.9" step="0.005" value={activeLayer?.position_x || 0.5}
-                            onChange={(e) => updateLayer(selectedAreaIndex, { position_x: parseFloat(e.target.value) })}
-                            className="flex-1 accent-primary h-1" />
-                          <span className="text-gray text-[10px] w-10 text-right">{(activeLayer?.position_x || 0.5).toFixed(2)}</span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <label className="text-gray text-[10px] w-6">Y</label>
-                          <input type="range" min="0.1" max="0.9" step="0.005" value={activeLayer?.position_y || 0.45}
-                            onChange={(e) => updateLayer(selectedAreaIndex, { position_y: parseFloat(e.target.value) })}
-                            className="flex-1 accent-primary h-1" />
-                          <span className="text-gray text-[10px] w-10 text-right">{(activeLayer?.position_y || 0.45).toFixed(2)}</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Scale */}
-                    <div>
-                      <label className="text-white text-[11px] font-medium tracking-[1px] uppercase mb-2 block">
-                        {language === 'en' ? 'Size' : 'Ukuran'}
-                      </label>
-                      <input type="range" min="0.05" max="1.5" step="0.005" value={activeLayer?.scale || 0.5}
-                        onChange={(e) => updateLayer(selectedAreaIndex, { scale: parseFloat(e.target.value) })}
-                        className="w-full accent-primary h-1 mb-2" />
-                      <div className="flex flex-wrap gap-1 mb-2">
-                        {PRINT_SIZES.map((sz) => (
-                          <button key={sz.id} onClick={() => applySizePreset(sz)}
-                            className="px-2 py-1 rounded text-[10px] bg-ink border border-border text-gray-light hover:border-primary/40 transition-colors">
-                            {td(sz.label)}
-                          </button>
-                        ))}
-                      </div>
-                      <button onClick={autoFit} className="w-full py-1.5 rounded-lg border border-dashed border-primary/30 text-primary text-[11px] hover:bg-primary/10 transition-colors">
-                        Auto Fit
-                      </button>
-                    </div>
-
-                    {/* Rotation */}
-                    <div>
-                      <label className="text-white text-[11px] font-medium tracking-[1px] uppercase mb-2 block">
-                        {language === 'en' ? 'Rotation' : 'Rotasi'}
-                      </label>
-                      <input type="range" min="-180" max="180" step="1" value={activeLayer?.rotation || 0}
-                        onChange={(e) => updateLayer(selectedAreaIndex, { rotation: parseFloat(e.target.value) })}
-                        className="w-full accent-primary h-1 mb-2" />
-                      <div className="flex gap-1">
-                        <button onClick={() => updateLayer(selectedAreaIndex, { rotation: snapAngle((activeLayer?.rotation || 0) - 15) })}
-                          className="flex-1 py-1 rounded bg-ink border border-border text-gray text-[10px] hover:text-white hover:border-primary/40">-15°</button>
-                        <button onClick={() => updateLayer(selectedAreaIndex, { rotation: 0 })}
-                          className="flex-1 py-1 rounded bg-ink border border-border text-gray text-[10px] hover:text-white hover:border-primary/40">Reset</button>
-                        <button onClick={() => updateLayer(selectedAreaIndex, { rotation: snapAngle((activeLayer?.rotation || 0) + 15) })}
-                          className="flex-1 py-1 rounded bg-ink border border-border text-gray text-[10px] hover:text-white hover:border-primary/40">+15°</button>
-                      </div>
-                    </div>
-
-                    {/* Remove Background */}
-                    <div className="flex items-center justify-between bg-card border border-border rounded-lg px-3 py-2.5">
-                      <div>
-                        <label className="text-white text-[11px] font-medium tracking-[1px] uppercase block">
-                          {language === 'en' ? 'Remove Background' : 'Hapus Background'}
-                        </label>
-                        <p className="text-gray text-[10px] mt-0.5">
-                          {language === 'en' ? 'Remove white/light background' : 'Hapus background putih/terang'}
-                        </p>
-                      </div>
-                      <button
-                        onClick={() => setRemoveBg((v) => !v)}
-                        className={`relative w-10 h-5 rounded-full transition-colors shrink-0 ml-3 ${removeBg ? 'bg-primary' : 'bg-border'}`}
-                      >
-                        <div className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${removeBg ? 'translate-x-5' : 'translate-x-0.5'}`} />
-                      </button>
-                    </div>
-
-                    {/* Side Toggle */}
-                    <div>
-                      <label className="text-white text-[11px] font-medium tracking-[1px] uppercase mb-2 block">
-                        {language === 'en' ? 'Side' : 'Sisi'}
-                      </label>
-                      <div className="grid grid-cols-2 gap-2">
-                        <button onClick={() => updateLayer(selectedAreaIndex, { side: 'front' })}
-                          className={`py-2 rounded-lg text-[11px] font-medium transition-all border-2 ${
-                            activeLayer?.side === 'front' ? 'border-primary bg-primary/15 text-primary' : 'border-border text-gray-light hover:border-primary/40'
-                          }`}>
-                          {language === 'en' ? 'Front' : 'Depan'}
-                        </button>
-                        <button onClick={() => updateLayer(selectedAreaIndex, { side: 'back' })}
-                          className={`py-2 rounded-lg text-[11px] font-medium transition-all border-2 ${
-                            activeLayer?.side === 'back' ? 'border-primary bg-primary/15 text-primary' : 'border-border text-gray-light hover:border-primary/40'
-                          }`}>
-                          {language === 'en' ? 'Back' : 'Belakang'}
-                        </button>
-                      </div>
-                    </div>
-                  </>
-                ) : (
-                  <div className="text-center py-6">
-                    <Icon name="image" size={32} className="text-gray/40 mx-auto mb-2" />
-                    <p className="text-gray text-[12px]">{language === 'en' ? 'No design yet for this area' : 'Belum ada desain untuk area ini'}</p>
-                  </div>
-                )}
-              </div>
-            </>
-          ) : (
-            <button type="button" onClick={() => setLeftOpen(true)}
-              className="w-full h-full flex items-center justify-center text-gray hover:text-white transition-colors"
-              title={language === 'en' ? 'Show tools panel' : 'Tampilkan panel alat'}>
-              <Icon name="chevron-right" size={16} />
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => setAutoRotate((v) => !v)}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-semibold backdrop-blur-md transition-all cursor-pointer ${
+              autoRotate
+                ? 'bg-primary text-white border-primary shadow-md shadow-primary/25'
+                : isLight
+                ? 'bg-white/85 border-slate-200 text-slate-700 hover:border-primary/40 shadow-sm'
+                : 'bg-black/45 border-white/10 text-zinc-200 hover:border-primary/50 hover:text-white'
+            }`}
+          >
+            {autoRotate ? <Pause size={13} /> : <RotateCw size={13} />}
+            <span>{autoRotate ? (language === 'en' ? 'Stop Spin' : 'Hentikan Putar') : (language === 'en' ? 'Auto Spin' : 'Putar Otomatis')}</span>
+          </button>
         </div>
 
-        {/* CENTER: 3D viewport fills the stage */}
+        {/* 3D Interactive Canvas Stage (Read-Only Drag-to-Rotate 360°) */}
         <div
           ref={viewContainerRef}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerLeave={handlePointerUp}
-          className="absolute inset-0 z-0 select-none touch-none cursor-grab active:cursor-grabbing"
+          className="flex-1 relative z-10 select-none touch-none cursor-grab active:cursor-grabbing"
         >
-          {hasDesigns && (
+          {hasDesigns ? (
             <ShirtRenderer
               containerRef={viewContainerRef}
               staticMode
-              shirtColor={shirtColor}
+              shirtColor={resolvedHex}
               designLayers={layers.filter((l) => l.image)}
-              selectedLayerId={activeLayer?.id}
+              selectedLayerId={null}
               rendererApiRef={rendererApiRef}
-              modelSrc="low_poly"
+              modelSrc={modelSrc}
               rotationYRef={spinYRef}
               decalDepthTest
               zoomRef={zoomRef}
-              removeBg={removeBg}
             />
-          )}
-
-          {/* Instruction tooltip */}
-          {hasDesigns && (
-            <div className="absolute top-3 left-1/2 -translate-x-1/2 pointer-events-none text-gray text-[10px] sm:text-[11px] bg-black/60 border border-white/10 rounded-lg px-2.5 sm:px-3 py-1 sm:py-1.5 max-w-[85%] text-center truncate sm:whitespace-nowrap" style={{ zIndex: 20 }}>
-              {language === 'en' ? 'Click design to move · drag empty space to rotate shirt' : 'Klik desain untuk geser · geser kosong untuk putar kaos'}
-            </div>
-          )}
-
-          {/* View presets */}
-          <div className="absolute top-11 left-1/2 -translate-x-1/2 flex items-center gap-1.5 max-w-[90%] overflow-x-auto py-1 scrollbar-none" style={{ zIndex: 20 }}>
-            {getViewPresets(language).map((p) => (
-              <button
-                key={p.label}
-                onClick={() => { spinYRef.current = p.angle; }}
-                className="px-2.5 py-1.5 rounded-lg text-[10px] font-medium bg-black/60 border border-white/10 text-gray hover:text-white hover:border-fire/50 transition-all whitespace-nowrap min-h-[32px]"
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
-
-          {/* Zoom controls */}
-          <div className="absolute top-3 right-12 sm:right-20 flex flex-col items-center gap-1.5" style={{ zIndex: 20 }}>
-            <button
-              onClick={() => setZoomClamped(zoomRef.current * 1.15)}
-              className="w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-lg bg-black/60 border border-white/10 text-gray hover:text-white hover:border-fire/50 transition-all text-[16px] leading-none cursor-pointer"
-              title={language === 'en' ? 'Zoom in' : 'Perbesar'}
-            >
-              +
-            </button>
-            <button
-              onClick={() => setZoomClamped(zoomRef.current * 0.87)}
-              className="w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-lg bg-black/60 border border-white/10 text-gray hover:text-white hover:border-fire/50 transition-all text-[16px] leading-none cursor-pointer"
-              title={language === 'en' ? 'Zoom out' : 'Perkecil'}
-            >
-              &minus;
-            </button>
-            <button
-              onClick={() => setZoomClamped(1)}
-              className="w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-lg bg-black/60 border border-white/10 text-[10px] font-medium text-gray hover:text-white hover:border-fire/50 transition-all cursor-pointer"
-              title={language === 'en' ? 'Reset zoom' : 'Reset zoom'}
-            >
-              {Math.round(zoom * 100)}%
-            </button>
-          </div>
-
-          {/* Empty state */}
-          {!hasDesigns && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 pointer-events-none p-4 text-center">
-              <Icon name="image" size={40} className="text-gray/50" />
-              <p className="text-gray text-xs sm:text-[13px]">{language === 'en' ? 'Choose design from AI Generate or History tab' : 'Pilih desain dari tab AI Generate atau History'}</p>
+          ) : (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 p-6 text-center">
+              <div className={`w-14 h-14 rounded-2xl border flex items-center justify-center ${
+                isLight ? 'bg-white/80 border-slate-200 text-slate-400' : 'bg-white/5 border-white/10 text-zinc-500'
+              }`}>
+                <ImageIcon size={26} />
+              </div>
+              <p className={`text-sm font-semibold ${isLight ? 'text-slate-700' : 'text-zinc-200'}`}>
+                {language === 'en' ? 'No artwork uploaded yet' : 'Belum ada desain yang dipasang'}
+              </p>
+              <p className={`text-xs max-w-xs ${isLight ? 'text-slate-500' : 'text-zinc-400'}`}>
+                {language === 'en'
+                  ? 'Upload your artwork or generate with AI first to inspect the 3D mockup.'
+                  : 'Upload file desain atau buat lewat AI Generate terlebih dahulu untuk melihat preview kaos 3D.'}
+              </p>
             </div>
           )}
         </div>
 
-        {/* RIGHT: floating collapsible panel */}
-        <div className={`absolute right-3 top-3 bottom-3 z-30 rounded-xl border border-ink bg-ink/95 backdrop-blur shadow-xl transition-all duration-200 ${rightOpen ? 'w-[calc(100%-24px)] max-w-[280px] sm:w-[260px] flex flex-col' : 'w-9'}`}>
-          {rightOpen ? (
-            <>
-              <div className="flex items-center justify-between px-3 py-2 border-b border-border shrink-0">
-                <span className="text-fire text-[11px] font-medium tracking-[1px] uppercase">
-                  {language === 'en' ? 'Summary' : 'Ringkasan'}
-                </span>
-                <button type="button" onClick={() => setRightOpen(false)} className="flex items-center gap-1 text-gray hover:text-white text-[11px] transition-colors p-1">
-                  {language === 'en' ? 'Hide' : 'Sembunyikan'} <Icon name="chevron-left" size={12} />
-                </button>
-              </div>
-              <div className="flex-1 overflow-y-auto p-3 space-y-4">
-                {/* Design Previews per area */}
-                {layers.map((l, i) => (
-                  <div key={i} className={`rounded-lg border p-2 ${selectedAreaIndex === i ? 'border-primary bg-primary/5' : 'border-border'}`}>
-                    <div className="flex items-center gap-2 mb-2">
-                      <span className="text-fire text-[10px] font-medium tracking-[1px] uppercase">
-                        Area {i + 1}: {getPositionLabel(areas, i, td)}
-                      </span>
-                      {l.image && <div className="w-1.5 h-1.5 rounded-full bg-green-400" />}
-                    </div>
-                    {l.image ? (
-                      <div className="aspect-square rounded overflow-hidden border border-border">
-                        <img src={l.image} alt={`Area ${i + 1}`} className="w-full h-full object-contain" />
-                      </div>
-                    ) : (
-                      <div className="aspect-square rounded border border-dashed border-border flex items-center justify-center">
-                        <span className="text-gray text-[10px]">{language === 'en' ? 'Empty' : 'Kosong'}</span>
-                      </div>
-                    )}
-                  </div>
-                ))}
+        {/* Vertical Zoom Toolbar (Right Edge) */}
+        <div className="absolute right-3.5 top-1/2 -translate-y-1/2 z-20 flex flex-col items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setZoomClamped(zoomRef.current * 1.15)}
+            className={`w-9 h-9 flex items-center justify-center rounded-xl border backdrop-blur-md transition-all cursor-pointer ${
+              isLight
+                ? 'bg-white/85 border-slate-200 text-slate-700 hover:border-primary hover:text-primary shadow-sm'
+                : 'bg-black/50 border-white/15 text-zinc-200 hover:border-primary hover:text-white'
+            }`}
+            title={language === 'en' ? 'Zoom in' : 'Perbesar'}
+          >
+            <ZoomIn size={15} />
+          </button>
+          <button
+            type="button"
+            onClick={() => setZoomClamped(zoomRef.current * 0.87)}
+            className={`w-9 h-9 flex items-center justify-center rounded-xl border backdrop-blur-md transition-all cursor-pointer ${
+              isLight
+                ? 'bg-white/85 border-slate-200 text-slate-700 hover:border-primary hover:text-primary shadow-sm'
+                : 'bg-black/50 border-white/15 text-zinc-200 hover:border-primary hover:text-white'
+            }`}
+            title={language === 'en' ? 'Zoom out' : 'Perkecil'}
+          >
+            <ZoomOut size={15} />
+          </button>
+          <button
+            type="button"
+            onClick={() => setZoomClamped(1)}
+            className={`w-9 h-9 flex items-center justify-center rounded-xl border text-[10px] font-bold backdrop-blur-md transition-all cursor-pointer ${
+              isLight
+                ? 'bg-white/85 border-slate-200 text-slate-700 hover:border-primary hover:text-primary shadow-sm'
+                : 'bg-black/50 border-white/15 text-zinc-200 hover:border-primary hover:text-white'
+            }`}
+            title={language === 'en' ? 'Reset zoom' : 'Reset zoom'}
+          >
+            {zoom === 1 ? <RotateCcw size={13} /> : `${Math.round(zoom * 100)}%`}
+          </button>
+        </div>
 
-                {/* Active Layer Summary */}
-                {activeLayer?.image && (
-                  <div className="space-y-2 text-[11px]">
-                    <div className="flex justify-between">
-                      <span className="text-gray">{language === 'en' ? 'Position' : 'Posisi'}</span>
-                      <span className="text-white font-medium">{td(PRINT_POSITIONS.find((p) => p.id === activeLayer.positionId)?.label || '-')}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-gray">{language === 'en' ? 'Side' : 'Sisi'}</span>
-                      <span className="text-white font-medium">{activeLayer.side === 'back' ? (language === 'en' ? 'Back' : 'Belakang') : (language === 'en' ? 'Front' : 'Depan')}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-gray">{language === 'en' ? 'Scale' : 'Skala'}</span>
-                      <span className="text-white font-medium">{((activeLayer.scale || 0.5) * 100).toFixed(0)}%</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-gray">{language === 'en' ? 'Rotation' : 'Rotasi'}</span>
-                      <span className="text-white font-medium">{activeLayer.rotation || 0}°</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-gray">{language === 'en' ? 'Color' : 'Warna'}</span>
-                      <div className="flex items-center gap-1.5">
-                        <div className="w-3 h-3 rounded-full border border-border" style={{ backgroundColor: shirtColor }} />
-                        <span className="text-white font-medium">{td(TSHIRT_COLORS.find((c) => c.hex === shirtColor)?.label || shirtColor)}</span>
-                      </div>
-                    </div>
-                  </div>
-                )}
+        {/* Bottom Instruction Pill */}
+        <div className="relative z-20 flex items-center justify-center px-3.5 pb-3.5 pointer-events-none">
+          <div
+            className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border text-[11px] backdrop-blur-md ${
+              isLight
+                ? 'bg-white/85 border-slate-200 text-slate-600 shadow-sm'
+                : 'bg-black/50 border-white/10 text-zinc-300'
+            }`}
+          >
+            <span>{language === 'en' ? 'Drag anywhere to rotate 360° • Scroll to zoom' : 'Geser layar untuk putar kaos 360° • Scroll untuk zoom'}</span>
+          </div>
+        </div>
+      </div>
 
-                {/* Tips */}
-                <div className="bg-card border border-border rounded-lg p-3">
-                  <p className="text-gray text-[11px] leading-relaxed">
-                    {language === 'en'
-                      ? <>Use arrow buttons or sliders to adjust design placement. Click <strong className="text-primary">Auto Fit</strong> for automatic sizing.</>
-                      : <>Geser tombol panah atau slider untuk mengatur posisi desain. Klik <strong className="text-primary">Auto Fit</strong> untuk menyesuaikan ukuran otomatis.</>}
-                  </p>
-                </div>
+      {/* RIGHT COLUMN: Read-Only Configuration Summary (4 cols) */}
+      <div
+        className={`lg:col-span-4 rounded-2xl border p-4 sm:p-5 flex flex-col justify-between gap-4 ${
+          isLight ? 'bg-slate-50/80 border-slate-200' : 'bg-ink/70 border-white/10'
+        }`}
+      >
+        <div className="space-y-4">
+          {/* Card Header */}
+          <div className={`flex items-center justify-between gap-2 pb-3 border-b ${
+            isLight ? 'border-slate-200' : 'border-white/10'
+          }`}>
+            <div>
+              <h3 className={`font-heading text-sm font-bold uppercase tracking-wider ${
+                isLight ? 'text-slate-900' : 'text-white'
+              }`}>
+                {language === 'en' ? 'Mockup Summary' : 'Ringkasan Mockup'}
+              </h3>
+              <p className={`text-[11px] mt-0.5 ${isLight ? 'text-slate-500' : 'text-zinc-400'}`}>
+                {language === 'en' ? 'Matches your order configuration' : 'Sesuai posisi, ukuran & warna pilihan'}
+              </p>
+            </div>
+            <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-semibold shrink-0 ${
+              isLight ? 'bg-white border-slate-200 text-slate-600' : 'bg-white/5 border-white/10 text-zinc-300'
+            }`}>
+              <Lock size={11} className="text-primary" />
+              <span>{language === 'en' ? 'Locked' : 'Terkunci'}</span>
+            </span>
+          </div>
+
+          {/* Multi-Area Visual Cards (shows all areas at once!) */}
+          {areas.length > 1 ? (
+            <div className="space-y-2">
+              <p className={`text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 ${
+                isLight ? 'text-slate-600' : 'text-zinc-300'
+              }`}>
+                <Layers size={13} className="text-primary" />
+                {language === 'en' ? `Print Areas (${areas.length})` : `Foto Semua Area (${areas.length})`}
+              </p>
+              <div className="grid grid-cols-2 gap-2.5">
+                {areas.map((area, i) => {
+                  const active = selectedAreaIndex === i;
+                  const imgUrl = layers[i]?.image;
+                  return (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={() => handleSelectArea(i)}
+                      className={`rounded-xl border p-2 text-left transition-all cursor-pointer flex flex-col gap-1.5 ${
+                        active
+                          ? isLight
+                            ? 'bg-white border-primary ring-2 ring-primary/15 shadow-sm'
+                            : 'bg-primary/10 border-primary'
+                          : isLight
+                          ? 'bg-white border-slate-200 hover:border-primary/40'
+                          : 'bg-black/30 border-white/10 hover:border-white/25'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className={`text-[10px] font-bold uppercase tracking-wider truncate ${
+                          active ? 'text-primary' : isLight ? 'text-slate-700' : 'text-zinc-300'
+                        }`}>
+                          Area {i + 1}
+                        </span>
+                        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${imgUrl ? 'bg-emerald-400' : 'bg-amber-400/60'}`} />
+                      </div>
+                      <p className={`text-[10px] truncate -mt-1 ${isLight ? 'text-slate-500' : 'text-zinc-400'}`}>
+                        {getPositionLabel(area, i, td)}
+                      </p>
+                      {imgUrl ? (
+                        <div className={`aspect-square w-full rounded-lg border overflow-hidden flex items-center justify-center p-1 ${
+                          isLight ? 'bg-slate-50 border-slate-200' : 'bg-black/40 border-white/10'
+                        }`}>
+                          <img src={imgUrl} alt={`Area ${i + 1}`} className="w-full h-full object-contain" />
+                        </div>
+                      ) : (
+                        <div className={`aspect-square w-full rounded-lg border border-dashed flex items-center justify-center text-[10px] ${
+                          isLight ? 'border-slate-300 text-slate-400' : 'border-white/15 text-zinc-500'
+                        }`}>
+                          {language === 'en' ? 'Empty' : 'Kosong'}
+                        </div>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
-            </>
+            </div>
           ) : (
-            <button type="button" onClick={() => setRightOpen(true)}
-              className="w-full h-full flex items-center justify-center text-gray hover:text-white transition-colors"
-              title={language === 'en' ? 'Show summary panel' : 'Tampilkan panel ringkasan'}>
-              <Icon name="chevron-left" size={16} />
-            </button>
+            <div className={`rounded-xl border p-3 ${
+              isLight ? 'bg-white border-slate-200' : 'bg-black/30 border-white/10'
+            }`}>
+              <p className={`text-[10px] font-bold uppercase tracking-wider mb-2 ${
+                isLight ? 'text-slate-500' : 'text-zinc-400'
+              }`}>
+                Area 1: {getPositionLabel(activeArea, 0, td)}
+              </p>
+              {activeLayer?.image ? (
+                <div className={`aspect-square max-h-[155px] mx-auto rounded-lg border overflow-hidden flex items-center justify-center p-2 ${
+                  isLight ? 'bg-slate-50 border-slate-200' : 'bg-black/40 border-white/10'
+                }`}>
+                  <img src={activeLayer.image} alt="Area 1" className="w-full h-full object-contain" />
+                </div>
+              ) : (
+                <div className={`h-24 rounded-lg border border-dashed flex items-center justify-center text-xs ${
+                  isLight ? 'border-slate-300 text-slate-400' : 'border-white/15 text-zinc-500'
+                }`}>
+                  {language === 'en' ? 'No image attached' : 'Belum ada gambar'}
+                </div>
+              )}
+            </div>
           )}
+
+          {/* Read-Only Order Specifications */}
+          <dl className="space-y-2.5 text-xs">
+            {shirtModelName && (
+              <div className="flex items-center justify-between gap-2">
+                <dt className={isLight ? 'text-slate-500' : 'text-zinc-400'}>
+                  {language === 'en' ? 'Shirt Model' : 'Model Kaos'}
+                </dt>
+                <dd className={`font-semibold text-right ${isLight ? 'text-slate-900' : 'text-white'}`}>
+                  {td(shirtModelName)}
+                </dd>
+              </div>
+            )}
+            <div className="flex items-center justify-between gap-2">
+              <dt className={isLight ? 'text-slate-500' : 'text-zinc-400'}>
+                {language === 'en' ? 'T-Shirt Color' : 'Warna Kaos'}
+              </dt>
+              <dd className="flex items-center gap-1.5 font-semibold">
+                <span
+                  className={`w-3.5 h-3.5 rounded-full border shrink-0 ${
+                    isLight ? 'border-slate-300' : 'border-white/30'
+                  }`}
+                  style={{ backgroundColor: resolvedHex }}
+                />
+                <span className={isLight ? 'text-slate-900' : 'text-white'}>{td(resolvedColorLabel)}</span>
+              </dd>
+            </div>
+            {sablonType && (
+              <div className="flex items-center justify-between gap-2">
+                <dt className={isLight ? 'text-slate-500' : 'text-zinc-400'}>
+                  {language === 'en' ? 'Print Method' : 'Model Sablon'}
+                </dt>
+                <dd className={`font-semibold ${isLight ? 'text-slate-900' : 'text-white'}`}>{sablonType}</dd>
+              </div>
+            )}
+            <div className="flex items-center justify-between gap-2">
+              <dt className={isLight ? 'text-slate-500' : 'text-zinc-400'}>
+                {language === 'en' ? 'Position' : 'Posisi Cetak'}
+              </dt>
+              <dd className={`font-semibold ${isLight ? 'text-slate-900' : 'text-white'}`}>
+                {getPositionLabel(activeArea, selectedAreaIndex, td)}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <dt className={isLight ? 'text-slate-500' : 'text-zinc-400'}>
+                {language === 'en' ? 'Print Size' : 'Ukuran Gambar'}
+              </dt>
+              <dd className={`font-semibold ${isLight ? 'text-slate-900' : 'text-white'}`}>
+                {formatSizeDisplay(activeArea, language)}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <dt className={isLight ? 'text-slate-500' : 'text-zinc-400'}>
+                {language === 'en' ? 'Side' : 'Sisi Kaos'}
+              </dt>
+              <dd className={`font-semibold ${isLight ? 'text-slate-900' : 'text-white'}`}>
+                {activeLayer?.side === 'back'
+                  ? (language === 'en' ? 'Back' : 'Belakang')
+                  : activeArea?.position === 'lengan_kiri' || activeArea?.position === 'lengan-kiri'
+                  ? (language === 'en' ? 'Left Sleeve' : 'Lengan Kiri')
+                  : activeArea?.position === 'lengan_kanan' || activeArea?.position === 'lengan-kanan'
+                  ? (language === 'en' ? 'Right Sleeve' : 'Lengan Kanan')
+                  : (language === 'en' ? 'Front' : 'Depan')}
+              </dd>
+            </div>
+          </dl>
+        </div>
+
+        {/* Read-Only Guidance Note */}
+        <div className={`rounded-xl border p-3 text-[11px] leading-relaxed ${
+          isLight
+            ? 'bg-white border-slate-200 text-slate-600'
+            : 'bg-black/25 border-white/10 text-zinc-400'
+        }`}>
+          {language === 'en'
+            ? 'Preview is locked to your chosen position, print dimensions, and t-shirt color from the previous step. Rotate the 3D shirt freely to inspect front, sides, and back.'
+            : 'Tampilan 3D dikunci mengikuti posisi, ukuran gambar, dan warna kaos yang sudah Anda pilih. Anda dapat memutar kaos secara bebas untuk melihat sisi depan, samping, dan belakang.'}
         </div>
       </div>
     </div>

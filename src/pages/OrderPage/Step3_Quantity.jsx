@@ -7,6 +7,15 @@ import Icon from '../../components/ui/Icon';
 import { useToast } from '../../components/ui/Toast';
 import { formatRupiah } from '../../utils/formatRupiah';
 import { getCleanConfigItems, SPEC_ICON_MAP, COLOR_SWATCH_MAP } from '../../utils/orderReceiptHelper';
+import BannerConfigurator from '../../components/order/BannerConfigurator';
+import BannerOrderSummary from '../../components/order/BannerOrderSummary';
+import {
+  BANNER_MATERIAL,
+  BANNER_PRICE_PER_SQM,
+  formatBannerArea,
+  getBannerPricingSummary,
+  validateBannerConfig,
+} from '../../utils/bannerPricing';
 
 const LUSIN_PRESETS = [
   { lusin: 1, pcs: 12 },
@@ -39,6 +48,9 @@ export default function Step3Quantity() {
   const {
     selectedService,
     config,
+    bannerConfig,
+    setBannerConfig,
+    bannerDesign,
     sizeQuantities,
     setSizeQuantity,
     getTotalQuantity,
@@ -57,6 +69,7 @@ export default function Step3Quantity() {
   // Tab State: 'adult' | 'kids' | 'all' (always default to adult since kids is Coming Soon)
   const [activeTab, setActiveTab] = useState('adult');
   const [showSizeGuideModal, setShowSizeGuideModal] = useState(false);
+  const [showBannerErrors, setShowBannerErrors] = useState(false);
 
   // Close size guide modal on Escape
   useEffect(() => {
@@ -81,6 +94,7 @@ export default function Step3Quantity() {
 
   const serviceName = (selectedService.name || '').toLowerCase();
   const isKaos = serviceName.includes('kaos') || Boolean(config.sablonType);
+  const isBanner = serviceName.includes('banner');
 
   const isLusinan = config.purchaseMethod === 'Lusinan';
   const minOrder = isLusinan ? 12 : (selectedService.minimum_order || 1);
@@ -99,6 +113,162 @@ export default function Step3Quantity() {
   };
 
   const options = parseConfig(selectedService.options_config);
+  const bannerRatePerSqm = Number(options.price_per_sqm || selectedService.base_price) || BANNER_PRICE_PER_SQM;
+
+  if (isBanner) {
+    const summary = getBannerPricingSummary(bannerConfig, bannerRatePerSqm);
+    const areaText = formatBannerArea(summary.areaSqm, language);
+
+    const handleBannerNext = () => {
+      setShowBannerErrors(true);
+      const { isValid, errors: bErrors } = validateBannerConfig(bannerConfig);
+      if (!isValid) {
+        if (bErrors.lengthCm) {
+          toast.warning(language === 'en' ? 'Enter valid banner length (> 0 cm)' : 'Masukkan panjang banner yang valid (> 0 cm)');
+        } else if (bErrors.widthCm) {
+          toast.warning(language === 'en' ? 'Enter valid banner width (> 0 cm)' : 'Masukkan lebar banner yang valid (> 0 cm)');
+        } else {
+          toast.warning(language === 'en' ? 'Minimum banner quantity is 1' : 'Minimal jumlah pesanan banner adalah 1');
+        }
+        return;
+      }
+      nextStep();
+    };
+
+    return (
+      <div className={`rounded-2xl sm:rounded-3xl border p-4 sm:p-8 backdrop-blur-xl shadow-2xl relative overflow-hidden transition-colors ${
+        isLight ? 'bg-white border-slate-200 shadow-slate-900/5 text-slate-800' : 'border-white/10 bg-white/[0.03] text-white'
+      }`}>
+        <div className="absolute -top-24 -right-24 w-60 h-60 bg-primary/10 rounded-full blur-3xl pointer-events-none" />
+
+        {/* Step Header */}
+        <div className={`flex flex-wrap items-center justify-between gap-2 mb-5 sm:mb-6 pb-3.5 sm:pb-4 border-b ${
+          isLight ? 'border-slate-100' : 'border-white/10'
+        }`}>
+          <div>
+            <span className="text-[10px] font-bold tracking-[2px] uppercase text-primary bg-primary/10 px-2.5 py-1 rounded-full border border-primary/20">
+              {language === 'en' ? 'Step 2 of 5' : 'Langkah 2 dari 5'}
+            </span>
+            <h2 className={`font-heading text-lg sm:text-2xl tracking-[1.5px] mt-1.5 sm:mt-2 ${
+              isLight ? 'text-slate-900' : 'text-white'
+            }`}>
+              {language === 'en' ? 'BANNER QUANTITY' : 'JUMLAH PESANAN BANNER'}
+            </h2>
+          </div>
+          <div className="text-right">
+            <span className={`text-xs ${isLight ? 'text-slate-500' : 'text-gray-400'}`}>
+              {language === 'en' ? 'Service:' : 'Layanan:'}
+            </span>
+            <p className={`text-sm font-semibold ${isLight ? 'text-slate-800' : 'text-white'}`}>
+              {td(selectedService.name)}
+            </p>
+          </div>
+        </div>
+
+        {/* Compact Specs Strip from Step 1 */}
+        <div className={`rounded-2xl border p-4 mb-6 flex flex-wrap items-center justify-between gap-3 ${
+          isLight ? 'border-slate-200 bg-slate-50/80' : 'border-white/10 bg-white/[0.025]'
+        }`}>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
+            <div>
+              <span className={`text-[10px] uppercase tracking-wider block ${isLight ? 'text-slate-500' : 'text-zinc-400'}`}>
+                {language === 'en' ? 'Orientation' : 'Orientasi'}
+              </span>
+              <span className="font-bold text-primary">
+                {bannerConfig?.orientation === 'portrait'
+                  ? (language === 'en' ? 'Vertical' : 'Lurus ke Bawah')
+                  : (language === 'en' ? 'Horizontal' : 'Lurus ke Samping')}
+              </span>
+            </div>
+            <div>
+              <span className={`text-[10px] uppercase tracking-wider block ${isLight ? 'text-slate-500' : 'text-zinc-400'}`}>
+                {language === 'en' ? 'Material' : 'Bahan'}
+              </span>
+              <span className="font-bold text-emerald-400">{BANNER_MATERIAL}</span>
+            </div>
+            <div>
+              <span className={`text-[10px] uppercase tracking-wider block ${isLight ? 'text-slate-500' : 'text-zinc-400'}`}>
+                {language === 'en' ? 'Dimensions' : 'Ukuran'}
+              </span>
+              <span className="font-mono font-bold">{summary.lengthCm} × {summary.widthCm} cm</span>
+            </div>
+            <div>
+              <span className={`text-[10px] uppercase tracking-wider block ${isLight ? 'text-slate-500' : 'text-zinc-400'}`}>
+                {language === 'en' ? 'Area' : 'Luas'}
+              </span>
+              <span className="font-mono font-bold text-primary">{areaText} m²</span>
+            </div>
+            <div>
+              <span className={`text-[10px] uppercase tracking-wider block ${isLight ? 'text-slate-500' : 'text-zinc-400'}`}>
+                {language === 'en' ? 'Price / Banner' : 'Harga / Banner'}
+              </span>
+              <span className="font-mono font-bold">{formatRupiah(summary.unitPrice)}</span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={prevStep}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-semibold transition-all cursor-pointer shrink-0 ${
+              isLight
+                ? 'bg-white border-slate-200 text-slate-700 hover:border-primary/40 hover:text-primary'
+                : 'bg-white/5 border-white/10 text-gray-300 hover:border-primary/40 hover:text-primary'
+            }`}
+          >
+            <Icon name="edit-2" size={12} />
+            <span>{language === 'en' ? 'Change Size' : 'Ubah Ukuran'}</span>
+          </button>
+        </div>
+
+        {/* Dedicated 2-column Step 2: Quantity Selector + Real-time Price Calculation */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <div className="lg:col-span-6">
+            <BannerConfigurator
+              bannerConfig={bannerConfig}
+              onChange={setBannerConfig}
+              pricePerSqm={bannerRatePerSqm}
+              showErrors={showBannerErrors}
+              showDimensions={false}
+              showMaterial={false}
+              showQuantity={true}
+              isLight={isLight}
+              language={language}
+            />
+          </div>
+
+          <div className="lg:col-span-6">
+            <BannerOrderSummary
+              bannerConfig={bannerConfig}
+              pricePerSqm={bannerRatePerSqm}
+              isLight={isLight}
+              language={language}
+            />
+          </div>
+        </div>
+
+        <div className={`flex items-center gap-2.5 sm:gap-4 mt-8 pt-5 sm:pt-6 border-t ${
+          isLight ? 'border-slate-200' : 'border-white/10'
+        }`}>
+          <button
+            type="button"
+            onClick={prevStep}
+            className="btn-glass flex items-center justify-center gap-1.5 py-3 px-4 sm:px-6 min-h-[44px] rounded-xl sm:rounded-2xl text-xs uppercase tracking-wider font-semibold text-gray-300 hover:text-white shrink-0 cursor-pointer"
+          >
+            <Icon name="arrow-left" size={16} /> <span>{language === 'en' ? 'Back' : 'Kembali'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleBannerNext}
+            className="btn-gradient-primary flex-1 flex items-center justify-center gap-2 py-3 px-4 sm:px-6 min-h-[44px] rounded-xl sm:rounded-2xl text-xs uppercase tracking-wider font-bold shadow-lg shadow-primary/25 cursor-pointer text-center"
+          >
+            <span>{language === 'en' ? 'Continue to Design & Mockup' : 'Lanjut ke Desain & Mockup'}</span>
+            <Icon name="arrow-right" size={16} className="shrink-0" />
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   const rawSizes = options.sizes?.length ? options.sizes : ['S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL'];
   const sizePricing = options.size_pricing || {};
   const totalQty = getTotalQuantity();

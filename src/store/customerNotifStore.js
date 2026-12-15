@@ -177,7 +177,7 @@ export const useCustomerNotifStore = create((set, get) => ({
 
         // 4. Check for Shipped / Ready for Pickup
         if (order.status === 'ready_for_pickup' || order.status === 'shipped') {
-          const isPickup = order.status === 'ready_for_pickup';
+          const isPickup = order.status !== 'shipped' && (order.delivery_method ? order.delivery_method === 'pickup' : true);
           const notifId = `ready-${order.id}`;
           notifsList.push({
             id: notifId,
@@ -185,10 +185,10 @@ export const useCustomerNotifStore = create((set, get) => ({
             type: 'shipped',
             orderId: order.id,
             orderCode: order.order_code,
-            title: isPickup ? 'Pesanan Siap Diambil' : 'Pesanan Sedang Dikirim',
+            title: isPickup ? 'Pesanan Siap Diambil' : 'Pesanan Dikirim',
             message: isPickup
               ? `Pesanan #${order.order_code} telah selesai dan siap diambil di toko Dreamcatcher.`
-              : `Pesanan #${order.order_code} dalam pengiriman.${
+              : `Pesanan #${order.order_code} sedang dikirim ke alamat Anda.${
                   order.tracking_number ? ' Resi: ' + order.tracking_number : ''
                 }`,
             detail: formatRupiah(order.total_price),
@@ -196,7 +196,7 @@ export const useCustomerNotifStore = create((set, get) => ({
             ctaLabel: isPickup ? 'Lokasi Pengambilan' : 'Lacak Resi',
             createdAt: order.updated_at || order.created_at,
             isRead: readNotifs.includes(notifId),
-            badge: isPickup ? 'Siap Ambil' : 'Pengiriman',
+            badge: isPickup ? 'Siap Diambil' : 'Dikirim',
             badgeColor: 'purple',
             iconType: 'shipped',
           });
@@ -205,11 +205,11 @@ export const useCustomerNotifStore = create((set, get) => ({
             newPopups.push({
               id: `popup-${notifId}-${Date.now()}`,
               type: 'shipped',
-              title: isPickup ? 'Pesanan Siap Diambil' : 'Pesanan Sedang Dikirim',
+              title: isPickup ? 'Pesanan Siap Diambil' : 'Pesanan Dikirim',
               orderCode: order.order_code,
               message: isPickup
-                ? `Pesanan #${order.order_code} sudah dapat diambil di studio.`
-                : `Pesanan #${order.order_code} sedang dalam perjalanan.`,
+                ? `Pesanan #${order.order_code} sudah siap diambil di studio.`
+                : `Pesanan #${order.order_code} sedang dikirim.`,
               link: '/pesanan-saya',
               ctaLabel: 'Lihat Detail',
             });
@@ -241,24 +241,27 @@ export const useCustomerNotifStore = create((set, get) => ({
         }
       });
 
+      // Filter out already read / dismissed notifications so they don't pile up
+      const visibleNotifs = notifsList.filter((n) => !readNotifs.includes(n.id));
+
       // Sort notifications by latest
-      notifsList.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+      visibleNotifs.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 
       // Save latest snapshot to localStorage
       localStorage.setItem(`${STORAGE_STATES_KEY}_${user.id}`, JSON.stringify(nextStates));
 
-      // Active active non-completed / non-cancelled orders for quick tracker
+      // Active non-completed / non-cancelled orders for quick tracker
       const activeOrders = orders.filter((o) => o.status !== 'completed' && o.status !== 'cancelled');
 
       // Count unread
-      const unreadCount = notifsList.filter((n) => !n.isRead).length;
+      const unreadCount = visibleNotifs.length;
 
       // Merge newly triggered popups with existing active popups
       set((state) => {
         const existingPopupIds = state.activePopups.map((p) => p.id);
         const uniqueNewPopups = newPopups.filter((p) => !existingPopupIds.includes(p.id));
         return {
-          notifications: notifsList,
+          notifications: visibleNotifs,
           unreadCount,
           activeOrders,
           activePopups: [...state.activePopups, ...uniqueNewPopups],
@@ -285,23 +288,47 @@ export const useCustomerNotifStore = create((set, get) => ({
     }
 
     set((state) => {
-      const updatedNotifs = state.notifications.map((n) =>
-        n.id === notifId ? { ...n, isRead: true } : n
-      );
-      const unreadCount = updatedNotifs.filter((n) => !n.isRead).length;
-      return { notifications: updatedNotifs, unreadCount };
+      const updatedNotifs = state.notifications.filter((n) => n.id !== notifId);
+      return { notifications: updatedNotifs, unreadCount: updatedNotifs.length };
+    });
+  },
+
+  markIdsAsRead: (notifIds, userId) => {
+    if (!userId || !Array.isArray(notifIds) || notifIds.length === 0) return;
+    let readNotifs;
+    try {
+      readNotifs = JSON.parse(localStorage.getItem(`${STORAGE_READ_NOTIFS_KEY}_${userId}`) || '[]');
+    } catch {
+      readNotifs = [];
+    }
+
+    const merged = Array.from(new Set([...readNotifs, ...notifIds]));
+    localStorage.setItem(`${STORAGE_READ_NOTIFS_KEY}_${userId}`, JSON.stringify(merged));
+
+    const idSet = new Set(notifIds);
+    set((state) => {
+      const updatedNotifs = state.notifications.filter((n) => !idSet.has(n.id));
+      return { notifications: updatedNotifs, unreadCount: updatedNotifs.length };
     });
   },
 
   markAllAsRead: (userId) => {
     if (!userId) return;
-    const allIds = get().notifications.map((n) => n.id);
-    localStorage.setItem(`${STORAGE_READ_NOTIFS_KEY}_${userId}`, JSON.stringify(allIds));
+    let readNotifs;
+    try {
+      readNotifs = JSON.parse(localStorage.getItem(`${STORAGE_READ_NOTIFS_KEY}_${userId}`) || '[]');
+    } catch {
+      readNotifs = [];
+    }
 
-    set((state) => ({
-      notifications: state.notifications.map((n) => ({ ...n, isRead: true })),
+    const allIds = get().notifications.map((n) => n.id);
+    const merged = Array.from(new Set([...readNotifs, ...allIds]));
+    localStorage.setItem(`${STORAGE_READ_NOTIFS_KEY}_${userId}`, JSON.stringify(merged));
+
+    set({
+      notifications: [],
       unreadCount: 0,
-    }));
+    });
   },
 
   dismissPopup: (popupId) => {

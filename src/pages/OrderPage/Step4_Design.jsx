@@ -2,12 +2,20 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useOrderStore } from '../../store/orderStore';
 import { useLanguageStore } from '../../store/languageStore';
+import { useThemeStore } from '../../store/themeStore';
 import { designService } from '../../services/designService';
+import BannerDesignUploader from '../../components/order/BannerDesignUploader';
+import BannerLiveMockup from '../../components/order/BannerLiveMockup';
+import BannerOrderSummary from '../../components/order/BannerOrderSummary';
+import BannerConfigurator from '../../components/order/BannerConfigurator';
+import { BANNER_PRICE_PER_SQM, validateBannerConfig } from '../../utils/bannerPricing';
+import { formatRupiah } from '../../utils/formatRupiah';
+import { getBannerPricingSummary, formatBannerArea, BANNER_MATERIAL } from '../../utils/bannerPricing';
 import { aiChatService } from '../../services/aiChatService';
 import { conversationService } from '../../services/conversationService';
 import Icon from '../../components/ui/Icon';
 import { useToast } from '../../components/ui/Toast';
-import { Loader2, Zap, Image, Camera, Clock, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, UploadCloud, Check, Sparkles, Info, ZoomIn, FileImage, Palette, X } from 'lucide-react';
+import { Loader2, Zap, Image, Camera, Clock, ChevronDown, ChevronUp, UploadCloud, Check, Sparkles, Info, Wand2, X } from 'lucide-react';
 import { getImageUrl } from '../../utils/getImageUrl';
 import { getUserSession } from '../../utils/userSession';
 import DesignUpload from '../../components/design-studio/DesignUpload';
@@ -15,7 +23,7 @@ import AiChatPanel from '../../components/design-studio/AiChatPanel';
 import { QUICK_IDEAS } from '../../components/design-studio/quickIdeas';
 import Step4MockupTab from './Step4_MockupTab';
 import Step4ARTab from './Step4_ARTab';
-import { PRINT_POSITIONS } from '../../constants/printPlacements';
+import { PRINT_POSITIONS, resolveShirtColorHex } from '../../constants/printPlacements';
 
 const getTabs = (language) => [
   {
@@ -74,7 +82,77 @@ function parseReadyReply(text) {
   return null;
 }
 
-function DesignSummary({ summary, generating, onGenerate, quota, language, td }) {
+// Safety net matching Design Studio: if chat model writes "DESAIN FINAL" without JSON block,
+// synthesize the ready state so the Generate button still appears reliably.
+function parseSummaryFallback(text) {
+  if (!text || typeof text !== 'string') return null;
+  const t = text.trim();
+  if (!t.includes('DESAIN FINAL') || /```questions\b/i.test(t)) return null;
+  if (!/^\s*[-*]?\s*(Objek|Objek Grafis|Style|Gaya Seni):/im.test(t)) return null;
+
+  const pick = (label) => {
+    const re = new RegExp(`^[-*]?\\s*${label}\\s*:\\s*(.+)$`, 'im');
+    const m = t.match(re);
+    return m ? m[1].trim() : '';
+  };
+
+  const designInfo = {
+    object: pick('Objek Grafis') || pick('Objek'),
+    style: pick('Gaya Seni') || pick('Style'),
+    format: pick('Format Desain') || pick('Format'),
+    colors: pick('Palet Warna') || pick('Warna'),
+    elements: pick('Elemen Visual') || pick('Komposisi'),
+    typography: pick('Tipografi / Teks') || pick('Tipografi') || pick('Teks'),
+    print_type: pick('Jenis Sablon'),
+    size: pick('Ukuran'),
+    position: pick('Posisi'),
+  };
+
+  if (!designInfo.object) return null;
+
+  let finalPrompt = '';
+  const fpMatch = t.match(/FINAL_PROMPT\s*:?\s*([\s\S]*?)(?:\n\n|\n===|---|```)?\s*$/i);
+  if (fpMatch && fpMatch[1]) {
+    finalPrompt = fpMatch[1]
+      .replace(/^```(?:json|text)?\s*/i, '')
+      .replace(/```\s*$/i, '')
+      .trim();
+  }
+  if (!finalPrompt) {
+    const parts = [
+      designInfo.object,
+      designInfo.style,
+      designInfo.format,
+      designInfo.colors,
+      designInfo.elements,
+      designInfo.typography,
+    ].filter(Boolean);
+    finalPrompt = [
+      ...parts,
+      'standalone isolated t-shirt graphic artwork, vector illustration logo decal, clean crisp contour edges, solid isolated plain background, DTF screenprinting ready, 2D flat artwork, no human, no person, no model, no clothes, no mannequin, no t-shirt mockup, no photo of person',
+    ].join(', ');
+  }
+
+  const defaultNegative = 'person, human, model, man, woman, face, body, wearing t-shirt, t-shirt mockup, realistic photo of person, mannequin, clothes, outfit, photography, photo of shirt, wrinkled shirt, 3d shirt mockup, messy background, low quality, blurry, watermark, cropped';
+
+  return {
+    ready: { status: 'ready', final_prompt: finalPrompt, negative_prompt: defaultNegative, design_info: designInfo },
+    finalPrompt,
+    negativePrompt: defaultNegative,
+  };
+}
+
+const mapAiDesigns = (rawDesigns, fallbackPrompt = '') =>
+  (rawDesigns || []).map((d) => ({
+    id: d.id,
+    imageUrl: getImageUrl(d.image_url),
+    prompt: d.prompt || fallbackPrompt,
+    isValid: d.is_valid,
+    validationMessage: d.validation_message,
+    type: normalizeType(d.design_type) || 'ai_generated',
+  }));
+
+function DesignSummary({ summary, generating, onGenerate, quota, language, td, isLight }) {
   const [expanded, setExpanded] = useState(true);
   const info = summary.design_info || {};
   const exhausted = !!quota && !quota.generate?.unlimited && (quota.generate?.remaining ?? 1) <= 0;
@@ -88,12 +166,12 @@ function DesignSummary({ summary, generating, onGenerate, quota, language, td })
   ].filter(([, v]) => v);
 
   return (
-    <div className="bg-ink border border-fire/40 rounded-xl p-3 mb-3">
-      <button onClick={() => setExpanded((v) => !v)} className="w-full flex items-center justify-between">
-        <p className="text-fire text-[11px] font-bold tracking-[1px] uppercase">
+    <div className={`rounded-xl p-3 mb-3 border ${isLight ? 'bg-amber-50/80 border-amber-300' : 'bg-ink border-fire/40'}`}>
+      <button type="button" onClick={() => setExpanded((v) => !v)} className="w-full flex items-center justify-between cursor-pointer">
+        <p className={`text-[11px] font-bold tracking-[1px] uppercase ${isLight ? 'text-amber-700' : 'text-fire'}`}>
           {language === 'en' ? 'Final Design Ready' : 'Desain Final Siap'}
         </p>
-        {expanded ? <ChevronUp className="w-3.5 h-3.5 text-fire" /> : <ChevronDown className="w-3.5 h-3.5 text-fire" />}
+        {expanded ? <ChevronUp className={`w-3.5 h-3.5 ${isLight ? 'text-amber-700' : 'text-fire'}`} /> : <ChevronDown className={`w-3.5 h-3.5 ${isLight ? 'text-amber-700' : 'text-fire'}`} />}
       </button>
       {expanded && (
         <>
@@ -101,21 +179,22 @@ function DesignSummary({ summary, generating, onGenerate, quota, language, td })
             <dl className="grid grid-cols-2 gap-x-3 gap-y-1 mt-2.5 mb-2.5">
               {rows.map(([k, v]) => (
                 <div key={k} className="flex gap-1.5 text-[11px]">
-                  <dt className="text-gray shrink-0">{k}:</dt>
-                  <dd className="text-white truncate">{v}</dd>
+                  <dt className={`shrink-0 ${isLight ? 'text-slate-500' : 'text-gray'}`}>{k}:</dt>
+                  <dd className={`truncate font-medium ${isLight ? 'text-slate-900' : 'text-white'}`}>{v}</dd>
                 </div>
               ))}
             </dl>
           )}
           {summary.final_prompt && (
-            <p className="text-gray text-[10px] italic leading-relaxed mb-2.5 line-clamp-2">{summary.final_prompt}</p>
+            <p className={`text-[10px] italic leading-relaxed mb-2.5 line-clamp-2 ${isLight ? 'text-slate-600' : 'text-gray'}`}>{summary.final_prompt}</p>
           )}
         </>
       )}
       <button
+        type="button"
         onClick={onGenerate}
         disabled={generating || exhausted}
-        className="w-full flex items-center justify-center gap-2 bg-fire text-ink font-bold py-2.5 rounded-xl hover:bg-yellow-400 transition-colors text-[13px] disabled:opacity-50 disabled:cursor-not-allowed mt-1"
+        className="w-full flex items-center justify-center gap-2 bg-fire text-ink font-bold py-2.5 rounded-xl hover:bg-yellow-400 transition-colors text-[13px] disabled:opacity-50 disabled:cursor-not-allowed mt-1 cursor-pointer"
       >
         {generating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Icon name="zap" size={18} />}
         {generating
@@ -125,7 +204,7 @@ function DesignSummary({ summary, generating, onGenerate, quota, language, td })
             : (language === 'en' ? 'Generate Now' : 'Generate Sekarang')}
       </button>
       {exhausted && (
-        <p className="text-gray text-[10px] text-center mt-2">
+        <p className={`text-[10px] text-center mt-2 ${isLight ? 'text-slate-500' : 'text-gray'}`}>
           {language === 'en'
             ? `Your AI Generate quota is exhausted (max ${quota.generate.limit} images). Contact admin to add quota.`
             : `Kuota AI Generate Anda telah habis (maksimal ${quota.generate.limit} gambar). Hubungi admin untuk menambah kuota.`}
@@ -136,38 +215,53 @@ function DesignSummary({ summary, generating, onGenerate, quota, language, td })
 }
 
 export default function Step4Design() {
-  const { printAreas, setAreaDesign, nextStep, prevStep, selectedService, config } = useOrderStore();
+  const {
+    printAreas,
+    setAreaDesign,
+    bannerConfig,
+    setBannerConfig,
+    bannerDesign,
+    setBannerDesign,
+    clearBannerDesign,
+    nextStep,
+    prevStep,
+    selectedService,
+    config,
+  } = useOrderStore();
   const { t, td, language } = useLanguageStore();
+  const { theme } = useThemeStore();
+  const isLight = theme === 'light';
   const toast = useToast();
+
+  const isBanner = (selectedService?.name || '').toLowerCase().includes('banner');
+  const [bannerUploading, setBannerUploading] = useState(false);
+  const [bannerConfigError, setBannerConfigError] = useState(false);
+  const [showQuickBannerAdjust, setShowQuickBannerAdjust] = useState(false);
 
   // DTF/DTG support full-color output, so color/gradient warnings are hidden.
   const isFullColorSablon = /dtf|dtg/i.test((config?.sablonType || '').toLowerCase());
   const isPlastisolSablon = /plastisol/i.test((config?.sablonType || '').toLowerCase());
+  const isLongSleeve = config?.shirtModelId === 'long_sleeve' || /panjang/i.test(config?.shirtModel || '');
 
   const [activeTab, setActiveTab] = useState('upload');
   const [selectedAreaIndex, setSelectedAreaIndex] = useState(0);
   const [activeDesign, setActiveDesign] = useState(null);
-  const [shirtColor, setShirtColor] = useState('#ffffff');
+  const [shirtColor, setShirtColor] = useState(() => resolveShirtColorHex(config?.color));
+
+  useEffect(() => {
+    setShirtColor(resolveShirtColorHex(config?.color));
+  }, [config?.color]);
   const [messages, setMessages] = useState([]);
   const [chatLoading, setChatLoading] = useState(false);
   const conversationIdRef = useRef(null);
+  const isChatSendingRef = useRef(false);
   const isUploadingRef = useRef(false);
   const isGeneratingRef = useRef(false);
   const generatedPromptsRef = useRef(new Set());
+  const aiFileInputRef = useRef(null);
+  const aiUploadTargetRef = useRef(null);
   const [quota, setQuota] = useState(null);
   const [historyDesigns, setHistoryDesigns] = useState([]);
-  const [historyPage, setHistoryPage] = useState(1);
-  const [historyHasMore, setHistoryHasMore] = useState(false);
-  const [historyTotal, setHistoryTotal] = useState(0);
-  const [historyLoading, setHistoryLoading] = useState(false);
-  const historyScrollRef = useRef(null);
-
-  const scrollHistory = (direction) => {
-    if (historyScrollRef.current) {
-      const scrollAmount = direction === 'left' ? -220 : 220;
-      historyScrollRef.current.scrollBy({ left: scrollAmount, behavior: 'smooth' });
-    }
-  };
   const [pendingHistoryDesign, setPendingHistoryDesign] = useState(null);
   const [readySummary, setReadySummary] = useState(null);
   const [lastFinalPrompt, setLastFinalPrompt] = useState('');
@@ -175,10 +269,10 @@ export default function Step4Design() {
   const [generating, setGenerating] = useState(false);
   const [chatResults, setChatResults] = useState([]);
   const [selectedResult, setSelectedResult] = useState(null);
-  const [editPrompt, setEditPrompt] = useState('');
-  const [editing, setEditing] = useState(false);
+  const [areaEditPrompts, setAreaEditPrompts] = useState({});
+  const [editingAreaIdx, setEditingAreaIdx] = useState(null);
+  const [enhancingAreaIdx, setEnhancingAreaIdx] = useState(null);
   const [uploadingAreaIndex, setUploadingAreaIndex] = useState(null);
-  const [showGuidelines, setShowGuidelines] = useState(true);
 
   const refreshQuota = () => {
     designService.getQuota().then((res) => setQuota(res.quota)).catch(() => {});
@@ -199,20 +293,14 @@ export default function Step4Design() {
   }, []);
 
   const loadHistory = useCallback(async (page = 1) => {
-    setHistoryLoading(true);
     try {
       const res = await designService.list(getUserSession(), null, { page, per_page: 24 });
       const paginator = res.designs;
       const list = Array.isArray(paginator) ? paginator : paginator?.data || [];
       const designs = list.map(mapDesign);
       setHistoryDesigns((prev) => (page === 1 ? designs : prev.concat(designs)));
-      setHistoryPage(page);
-      setHistoryHasMore(!!paginator?.last_page && page < paginator.last_page);
-      setHistoryTotal(paginator?.total ?? designs.length);
     } catch {
       return;
-    } finally {
-      setHistoryLoading(false);
     }
   }, []);
 
@@ -226,100 +314,116 @@ export default function Step4Design() {
         const list = Array.isArray(paginator) ? paginator : paginator?.data || [];
         const designs = list.map(mapDesign);
         setHistoryDesigns(designs);
-        setHistoryPage(1);
-        setHistoryHasMore(!!paginator?.last_page && 1 < paginator.last_page);
-        setHistoryTotal(paginator?.total ?? designs.length);
       })
       .catch(() => {});
     return () => { cancelled = true; };
   }, []);
 
-  const ensureConversation = async () => {
+  const ensureConversation = async (prompt) => {
     if (conversationIdRef.current) return conversationIdRef.current;
-    const res = await conversationService.create({ title: 'Order Chat' });
+    const res = await conversationService.create({ prompt: prompt || 'Order Chat' });
     const id = res.conversation?.id;
     if (id) conversationIdRef.current = id;
     return id;
   };
 
+  const applyDesignToArea = (areaIndex, designObj) => {
+    const resolvedUrl = getImageUrl(designObj.imageUrl || designObj.image_url);
+    const payload = {
+      id: designObj.id,
+      imageUrl: resolvedUrl,
+      isValid: designObj.isValid ?? designObj.is_valid ?? true,
+      validationMessage: designObj.validationMessage ?? designObj.validation_message ?? null,
+      type: normalizeType(designObj.type || designObj.design_type) || 'uploaded',
+    };
+    setAreaDesign(areaIndex, payload);
+    setActiveDesign(payload);
+    setSelectedResult({
+      id: designObj.id,
+      imageUrl: resolvedUrl,
+      prompt: designObj.prompt || '',
+      isValid: payload.isValid,
+      validationMessage: payload.validationMessage,
+      type: payload.type,
+    });
+  };
+
   const handleSendMessage = async (text) => {
     const message = (text || '').trim();
-    if (!message || chatLoading) return;
+    if (!message || isChatSendingRef.current) return;
+    isChatSendingRef.current = true;
     setMessages((prev) => [...prev, { role: 'user', text: message, time: Date.now() }]);
     setChatLoading(true);
     try {
-      const cid = await ensureConversation();
-      const res = await aiChatService.sendMessage(message, getUserSession(), cid);
-      conversationIdRef.current = res.conversation?.id || conversationIdRef.current;
+      const res = await aiChatService.sendMessage(message, getUserSession(), conversationIdRef.current);
+      if (res.conversation?.id && !conversationIdRef.current) {
+        conversationIdRef.current = res.conversation.id;
+      }
       setMessages((prev) => [...prev, { role: 'assistant', text: res.reply, time: Date.now() }]);
       const ready = parseReadyReply(res.reply);
       if (ready) {
         setLastFinalPrompt(ready.final_prompt || '');
         setLastNegativePrompt(ready.negative_prompt || '');
         setReadySummary(ready);
+      } else {
+        const fallback = parseSummaryFallback(res.reply);
+        if (fallback) {
+          setLastFinalPrompt(fallback.finalPrompt);
+          setLastNegativePrompt(fallback.negativePrompt);
+          setReadySummary(fallback.ready);
+        }
       }
-    } catch {
-      toast.error(language === 'en' ? 'Failed to send message. Please try again.' : 'Gagal mengirim pesan. Silakan coba lagi.');
+    } catch (err) {
+      toast.error(err.response?.data?.message || (language === 'en' ? 'Failed to send message. Please try again.' : 'Gagal mengirim pesan. Silakan coba lagi.'));
     } finally {
+      isChatSendingRef.current = false;
       setChatLoading(false);
     }
   };
 
-  const handleSendImage = async (file) => {
+  const handleSendImage = async (file, explicitAreaIdx = null) => {
     if (!file || isUploadingRef.current) return;
+    const targetAreaIdx = typeof explicitAreaIdx === 'number' ? explicitAreaIdx : selectedAreaIndex;
     isUploadingRef.current = true;
     setChatLoading(true);
     try {
-      const cid = await ensureConversation();
+      const cid = await ensureConversation('Upload desain dari customer');
       const res = await designService.upload(file, getUserSession(), null, cid, true, config?.sablonType);
       const design = res.design;
       if (!design) {
         toast.error(language === 'en' ? 'Failed to upload design' : 'Gagal mengupload desain');
         return;
       }
-      const imageUrl = design.image_url;
-      const mapped = {
-        id: design.id,
-        imageUrl: getImageUrl(imageUrl),
-        prompt: design.prompt || '',
-        isValid: design.is_valid,
-        validationMessage: design.validation_message,
-        type: normalizeType('chat_upload'),
-      };
-      setChatResults((prev) => [mapped, ...prev]);
-      setSelectedResult(mapped);
-      setMessages((prev) => [...prev, { role: 'user', text: '', imageUrl, designId: design.id, time: Date.now() }]);
+      const mapped = mapAiDesigns([design], '')[0];
+      setChatResults((prev) => [mapped, ...prev.filter((item) => item.id !== mapped.id)]);
+      setMessages((prev) => [...prev, { role: 'user', text: '', imageUrl: design.image_url, designId: design.id, time: Date.now() }]);
       loadHistory(1);
 
-      // Auto-apply to the active unfilled print area so design_id is preserved
-      const unfilledIdx = printAreas.findIndex((a) => !a.design?.imageUrl);
-      const targetAreaIdx = unfilledIdx >= 0 ? unfilledIdx : 0;
-      setAreaDesign(targetAreaIdx, {
-        id: design.id,
-        imageUrl: mapped.imageUrl,
-        isValid: design.is_valid,
-        validationMessage: design.validation_message,
-        type: 'uploaded',
-      });
-      setActiveDesign({
-        id: design.id,
-        imageUrl: mapped.imageUrl,
-        isValid: design.is_valid,
-        validationMessage: design.validation_message,
-        type: 'uploaded',
-      });
-      const ask = await aiChatService.sendMessage(
+      setSelectedAreaIndex(targetAreaIdx);
+      applyDesignToArea(targetAreaIdx, { ...mapped, type: 'uploaded' });
+      toast.success(
         language === 'en'
-          ? 'I uploaded my artwork. Please analyze briefly and provide improvement tips.'
-          : 'Saya upload desain saya. Mohon analisis singkat dan saran perbaikannya.',
-        getUserSession(),
-        cid,
-        design.id
+          ? `Image uploaded and applied to Area ${targetAreaIdx + 1}!`
+          : `Gambar berhasil diupload & dipasang ke Area ${targetAreaIdx + 1}!`
       );
-      setMessages((prev) => [...prev, { role: 'assistant', text: ask.reply, time: Date.now() }]);
+
+      try {
+        const ask = await aiChatService.sendMessage(
+          language === 'en'
+            ? 'I uploaded my artwork. Please analyze briefly and provide improvement tips.'
+            : 'Saya upload desain saya. Mohon analisis singkat dan saran perbaikannya.',
+          getUserSession(),
+          cid,
+          design.id
+        );
+        setMessages((prev) => [...prev, { role: 'assistant', text: ask.reply, time: Date.now() }]);
+      } catch {
+        // Upload already succeeded and applied to area; skip vision follow-up failure silently
+      }
     } catch (err) {
       toast.error(err.response?.data?.message || (language === 'en' ? 'Failed to upload design. Make sure PNG, JPG, WebP, or HEIC format max 10MB.' : 'Gagal mengupload desain. Pastikan format PNG, JPG, WebP, atau HEIC maks 10MB.'));
     } finally {
+      aiUploadTargetRef.current = null;
       isUploadingRef.current = false;
       setChatLoading(false);
     }
@@ -340,36 +444,18 @@ export default function Step4Design() {
     isGeneratingRef.current = true;
     generatedPromptsRef.current.add(promptKey);
     setGenerating(true);
-    setSelectedResult(null);
     try {
-      const cid = await ensureConversation();
+      const cid = await ensureConversation(lastFinalPrompt);
       const res = await designService.generate(lastFinalPrompt, 1, getUserSession(), lastNegativePrompt || null, cid, config?.sablonType);
-      const designs = (res.designs || []).map((d) => ({
-        id: d.id,
-        imageUrl: getImageUrl(d.image_url),
-        prompt: d.prompt || lastFinalPrompt,
-        isValid: d.is_valid,
-        validationMessage: d.validation_message,
-        type: 'ai_generated',
-      }));
+      const designs = mapAiDesigns(res.designs, lastFinalPrompt);
       setChatResults((prev) => [...designs, ...prev]);
-      setSelectedResult(designs[0] || null);
       if (designs[0]) {
-        const unfilledIdx = printAreas.findIndex((a) => !a.design?.imageUrl);
-        const targetAreaIdx = unfilledIdx >= 0 ? unfilledIdx : 0;
-        setAreaDesign(targetAreaIdx, {
-          id: designs[0].id,
-          imageUrl: designs[0].imageUrl,
-          isValid: designs[0].isValid,
-          validationMessage: designs[0].validationMessage,
-          type: 'ai_generated',
-        });
-        setActiveDesign(designs[0]);
+        applyDesignToArea(selectedAreaIndex, { ...designs[0], type: 'ai_generated' });
       }
       setReadySummary(null);
       const doneMsg = language === 'en'
-        ? 'Design ready! The result is shown below. Click image to apply to order area.'
-        : 'Desain sudah jadi! Hasilnya ada di bawah. Klik gambar untuk menerapkan ke area pesanan.';
+        ? `Design ready and applied to Area ${selectedAreaIndex + 1}! You can inspect it in 3D Mockup or edit with prompt.`
+        : `Desain sudah jadi dan dipasang ke Area ${selectedAreaIndex + 1}! Anda bisa lihat di Mockup 3D atau edit dengan prompt.`;
       setMessages((prev) => [...prev, { role: 'assistant', text: doneMsg, time: Date.now() }]);
       refreshQuota();
       loadHistory(1);
@@ -383,61 +469,79 @@ export default function Step4Design() {
     }
   };
 
-  const handleEditDesign = async () => {
+  const getAreaPreviewDesign = (areaIdx) => {
+    const area = printAreas[areaIdx];
+    if (area?.design?.imageUrl) {
+      return {
+        id: area.design.id,
+        imageUrl: getImageUrl(area.design.imageUrl),
+        isValid: area.design.isValid,
+        validationMessage: area.design.validationMessage,
+        type: normalizeType(area.design.type) || 'uploaded',
+      };
+    }
+    return areaIdx === selectedAreaIndex ? selectedResult : null;
+  };
+  const activePreviewDesign = getAreaPreviewDesign(selectedAreaIndex);
+
+  const handleEditDesign = async (targetIdx = selectedAreaIndex) => {
     if (editExhausted) {
       toast.error(language === 'en' ? 'Your edit quota is exhausted.' : 'Kuota edit Anda telah habis.');
       return;
     }
-    if (!selectedResult?.id || !editPrompt.trim() || editing) return;
-    setEditing(true);
+    const target = getAreaPreviewDesign(targetIdx);
+    const promptText = (areaEditPrompts[targetIdx] || '').trim();
+    if (!target?.id || !promptText || editingAreaIdx !== null || enhancingAreaIdx !== null) return;
+    setEditingAreaIdx(targetIdx);
     try {
-      const res = await designService.edit(selectedResult.id, editPrompt.trim(), 1, config?.sablonType);
-      const newDesigns = (res.designs || []).map((d) => ({
-        id: d.id,
-        imageUrl: getImageUrl(d.image_url),
-        prompt: d.prompt || editPrompt.trim(),
-        isValid: d.is_valid,
-        validationMessage: d.validation_message,
-        type: normalizeType(d.design_type) || 'ai_generated',
-      }));
+      const res = await designService.edit(target.id, promptText, 1, config?.sablonType);
+      const newDesigns = mapAiDesigns(res.designs, promptText);
       if (newDesigns.length > 0) {
         setChatResults((prev) => [...newDesigns, ...prev]);
-        setSelectedResult(newDesigns[0]);
-        setEditPrompt('');
+        setSelectedAreaIndex(targetIdx);
+        applyDesignToArea(targetIdx, newDesigns[0]);
+        setAreaEditPrompts((prev) => ({ ...prev, [targetIdx]: '' }));
         refreshQuota();
         loadHistory(1);
-        toast.success(language === 'en' ? 'Edit successful!' : 'Edit berhasil!');
+        toast.success(language === 'en' ? `Area ${targetIdx + 1} edited!` : `Desain Area ${targetIdx + 1} berhasil diedit!`);
       }
     } catch (err) {
       toast.error(err.response?.data?.message || (language === 'en' ? 'Failed to edit design' : 'Gagal edit desain'));
     } finally {
-      setEditing(false);
+      setEditingAreaIdx(null);
+    }
+  };
+
+  const handleEnhanceDesign = async (targetIdx = selectedAreaIndex) => {
+    if (editExhausted) {
+      toast.error(language === 'en' ? 'Your edit quota is exhausted.' : 'Kuota edit Anda telah habis.');
+      return;
+    }
+    const target = getAreaPreviewDesign(targetIdx);
+    if (!target?.id || enhancingAreaIdx !== null || editingAreaIdx !== null) return;
+    setEnhancingAreaIdx(targetIdx);
+    try {
+      const res = await designService.enhance(target.id, config?.sablonType);
+      const newDesigns = mapAiDesigns(res.designs, target.prompt || '');
+      if (newDesigns.length > 0) {
+        setChatResults((prev) => [...newDesigns, ...prev]);
+        setSelectedAreaIndex(targetIdx);
+        applyDesignToArea(targetIdx, newDesigns[0]);
+        refreshQuota();
+        loadHistory(1);
+        toast.success(language === 'en' ? `Area ${targetIdx + 1} quality enhanced!` : `Kualitas Area ${targetIdx + 1} berhasil ditingkatkan!`);
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || (language === 'en' ? 'Failed to enhance design' : 'Gagal meningkatkan kualitas desain'));
+    } finally {
+      setEnhancingAreaIdx(null);
     }
   };
 
   const handleSelectResult = (result) => {
     setSelectedResult(result);
-    if (printAreas.length > 1 && printAreas.some((a) => !a.design?.imageUrl)) {
-      setPendingHistoryDesign(result);
-      return;
-    }
-    const targetIndex = printAreas.findIndex((a) => !a.design?.imageUrl);
-    const areaIndex = targetIndex >= 0 ? targetIndex : 0;
-    setAreaDesign(areaIndex, {
-      id: result.id,
-      imageUrl: result.imageUrl,
-      isValid: result.isValid,
-      validationMessage: result.validationMessage,
-      type: result.type,
-    });
-    setActiveDesign({
-      id: result.id,
-      imageUrl: result.imageUrl,
-      isValid: result.isValid,
-      validationMessage: result.validationMessage,
-      type: result.type,
-    });
-    toast.success(language === 'en' ? `Design applied to Area ${areaIndex + 1}! Open 3D Mockup tab to preview.` : `Desain diterapkan ke Area ${areaIndex + 1}! Buka tab Mockup 3D untuk preview.`);
+    applyDesignToArea(selectedAreaIndex, result);
+    toast.success(language === 'en' ? `Design applied to Area ${selectedAreaIndex + 1}!` : `Desain diterapkan ke Area ${selectedAreaIndex + 1}!`);
   };
 
   const handleSelectHistory = (design) => {
@@ -445,44 +549,16 @@ export default function Step4Design() {
       setPendingHistoryDesign(design);
       return;
     }
-    const targetIndex = printAreas.findIndex((a) => !a.design?.imageUrl);
-    const areaIndex = targetIndex >= 0 ? targetIndex : 0;
-    setAreaDesign(areaIndex, {
-      id: design.id,
-      imageUrl: design.imageUrl,
-      isValid: design.isValid,
-      validationMessage: null,
-      type: design.type,
-    });
-    setActiveDesign({
-      id: design.id,
-      imageUrl: design.imageUrl,
-      isValid: design.isValid,
-      validationMessage: null,
-      type: design.type,
-    });
-    toast.success(language === 'en' ? `Design applied to Area ${areaIndex + 1}! Open 3D Mockup tab to preview.` : `Desain diterapkan ke Area ${areaIndex + 1}! Buka tab Mockup 3D untuk preview.`);
+    applyDesignToArea(selectedAreaIndex, design);
+    toast.success(language === 'en' ? `Design applied to Area ${selectedAreaIndex + 1}!` : `Desain diterapkan ke Area ${selectedAreaIndex + 1}!`);
   };
 
   const handleConfirmHistoryArea = (areaIndex) => {
     if (!pendingHistoryDesign) return;
-    const d = pendingHistoryDesign;
-    setAreaDesign(areaIndex, {
-      id: d.id,
-      imageUrl: d.imageUrl,
-      isValid: d.isValid,
-      validationMessage: null,
-      type: d.type,
-    });
-    setActiveDesign({
-      id: d.id,
-      imageUrl: d.imageUrl,
-      isValid: d.isValid,
-      validationMessage: null,
-      type: d.type,
-    });
+    setSelectedAreaIndex(areaIndex);
+    applyDesignToArea(areaIndex, pendingHistoryDesign);
     setPendingHistoryDesign(null);
-    toast.success(language === 'en' ? `Design applied to Area ${areaIndex + 1}! Open 3D Mockup tab to preview.` : `Desain diterapkan ke Area ${areaIndex + 1}! Buka tab Mockup 3D untuk preview.`);
+    toast.success(language === 'en' ? `Design applied to Area ${areaIndex + 1}!` : `Desain diterapkan ke Area ${areaIndex + 1}!`);
   };
 
   const handleAreaRemove = async (areaIndex) => {
@@ -495,6 +571,7 @@ export default function Step4Design() {
       }
     }
     setAreaDesign(areaIndex, { id: null, imageUrl: null, isValid: false, validationMessage: null, type: null });
+    if (areaIndex === selectedAreaIndex) setSelectedResult(null);
     if (areaIndex === 0) setActiveDesign(null);
   };
 
@@ -529,6 +606,17 @@ export default function Step4Design() {
         validationMessage: designObj.validation_message,
         type: 'uploaded',
       });
+      if (areaIndex === selectedAreaIndex) {
+        setSelectedResult({
+          id: designObj.id,
+          imageUrl: resolvedUrl,
+          prompt: designObj.prompt || '',
+          isValid: designObj.is_valid,
+          validationMessage: designObj.validation_message,
+          type: 'uploaded',
+        });
+      }
+      loadHistory(1);
       toast.success(language === 'en' ? `Area ${areaIndex + 1} design uploaded successfully!` : `Desain Area ${areaIndex + 1} berhasil diupload!`);
       loadHistory(1);
     } catch (err) {
@@ -541,51 +629,359 @@ export default function Step4Design() {
     }
   };
 
+  const scrollToTop = () => {
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const handleTabChange = (tabId) => {
+    setActiveTab(tabId);
+  };
+
   const handleNext = () => {
     if (uploadingAreaIndex !== null) {
       toast.warning(language === 'en' ? 'Please wait until the design upload is finished.' : 'Harap tunggu hingga proses upload desain selesai.');
       return;
     }
+
+    // Step 1 -> Step 2 (Upload Desain -> AI Generate): allow user to proceed to AI Generate
+    // even if they haven't uploaded a file yet, so they can create/generate a design with AI.
+    if (activeTab === 'upload') {
+      setActiveTab('ai');
+      scrollToTop();
+      return;
+    }
+
     const allValid = printAreas.every((area) => area.design?.imageUrl && area.design?.id);
     if (!allValid) {
       const missing = printAreas.findIndex((area) => !area.design?.imageUrl || !area.design?.id);
-      toast.warning(language === 'en' ? `Please choose or upload a design for Area ${missing + 1} first` : `Pilih atau upload desain untuk Area ${missing + 1} terlebih dahulu`);
+      toast.warning(language === 'en' ? `Please upload or generate a design for Area ${missing + 1} first` : `Pilih, upload, atau generate desain untuk Area ${missing + 1} terlebih dahulu`);
+      if (activeTab === 'mockup' || activeTab === 'ar') {
+        setActiveTab('ai');
+        scrollToTop();
+      }
       return;
     }
+
+    // Step 2 -> Step 3 (AI Generate -> Mockup 3D)
+    if (activeTab === 'ai') {
+      setActiveTab('mockup');
+      scrollToTop();
+      return;
+    }
+
+    // Step 3 -> Step 4 (Mockup 3D -> AR Try-On)
+    if (activeTab === 'mockup') {
+      setActiveTab('ar');
+      scrollToTop();
+      return;
+    }
+
+    // Step 4 -> Next Order Step (AR Try-On -> Estimasi Biaya)
     nextStep();
   };
+
+  const handlePrev = () => {
+    if (activeTab === 'ar') {
+      setActiveTab('mockup');
+      scrollToTop();
+      return;
+    }
+    if (activeTab === 'mockup') {
+      setActiveTab('ai');
+      scrollToTop();
+      return;
+    }
+    if (activeTab === 'ai') {
+      setActiveTab('upload');
+      scrollToTop();
+      return;
+    }
+    prevStep();
+  };
+
+  const nextButtonLabel =
+    activeTab === 'upload'
+      ? (language === 'en' ? 'Continue to AI Generate' : 'Lanjut ke AI Generate')
+      : activeTab === 'ai'
+      ? (language === 'en' ? 'Continue to 3D Mockup' : 'Lanjut ke Mockup 3D')
+      : activeTab === 'mockup'
+      ? (language === 'en' ? 'Continue to AR Try-On' : 'Lanjut ke AR Try-On')
+      : (language === 'en' ? 'Continue to Cost Estimate' : 'Lanjut ke Estimasi Biaya');
 
   const completedAreas = printAreas.filter((a) => a.design?.imageUrl && a.design?.id).length;
   const totalAreas = printAreas.length;
   const allAreasFilled = completedAreas === totalAreas;
 
+  if (isBanner) {
+    const bannerOptions = selectedService?.options_config || {};
+    const bannerRatePerSqm = Number(bannerOptions.price_per_sqm || selectedService?.base_price) || BANNER_PRICE_PER_SQM;
+    const summary = getBannerPricingSummary(bannerConfig, bannerRatePerSqm);
+    const areaText = formatBannerArea(summary.areaSqm, language);
+    const hasBannerDesign = Boolean(bannerDesign?.imageUrl && bannerDesign?.id);
+
+    const handleBannerUpload = async (file) => {
+      setBannerUploading(true);
+      try {
+        const session = getUserSession();
+        const result = await designService.upload(file, session, null, null, false, 'Printing Banner');
+        const designObj = result.design;
+        if (!designObj || !designObj.id) {
+          throw new Error(language === 'en' ? 'Server failed to process banner design.' : 'Server gagal memproses file desain banner.');
+        }
+        const resolvedUrl = getImageUrl(designObj.image_url);
+        setBannerDesign({
+          id: designObj.id,
+          imageUrl: resolvedUrl,
+          fileName: file.name,
+          fileSize: file.size,
+          type: 'uploaded',
+        });
+        toast.success(language === 'en' ? 'Banner design uploaded & applied to mockup!' : 'Desain banner berhasil diunggah & tampil di mockup!');
+      } catch (err) {
+        console.error('Banner upload failed:', err);
+        toast.error(err.response?.data?.message || err.message || (language === 'en' ? 'Failed to upload banner design' : 'Gagal upload desain banner'));
+      } finally {
+        setBannerUploading(false);
+      }
+    };
+
+    const handleBannerRemove = async () => {
+      if (bannerDesign?.id) {
+        try {
+          await designService.delete(bannerDesign.id);
+        } catch (err) {
+          console.error('Failed to delete banner design:', err);
+        }
+      }
+      clearBannerDesign();
+      toast.info(language === 'en' ? 'Banner design removed.' : 'Desain banner dihapus.');
+    };
+
+    const handleBannerNext = () => {
+      setBannerConfigError(true);
+      if (bannerUploading) {
+        toast.warning(language === 'en' ? 'Please wait until upload finishes.' : 'Harap tunggu hingga proses upload selesai.');
+        return;
+      }
+      const { isValid, errors: bErr } = validateBannerConfig(bannerConfig);
+      if (!isValid) {
+        setShowQuickBannerAdjust(true);
+        if (bErr.lengthCm || bErr.widthCm) {
+          toast.warning(language === 'en' ? 'Enter valid banner length & width (> 0 cm)' : 'Masukkan panjang & lebar banner yang valid (> 0 cm)');
+        } else {
+          toast.warning(language === 'en' ? 'Minimum quantity is 1 banner' : 'Minimal jumlah pesanan adalah 1 banner');
+        }
+        return;
+      }
+      if (!hasBannerDesign) {
+        toast.warning(language === 'en' ? 'Please upload your banner design (PNG, JPG, JPEG) first.' : 'Silakan upload desain banner (PNG, JPG, JPEG) terlebih dahulu.');
+        return;
+      }
+      nextStep();
+    };
+
+    return (
+      <div
+        className={`rounded-2xl sm:rounded-3xl border p-4 sm:p-8 backdrop-blur-xl shadow-2xl relative overflow-hidden transition-colors ${
+          isLight
+            ? 'bg-white border-slate-200 shadow-slate-900/5 text-slate-800'
+            : 'border-white/10 bg-white/[0.03] text-white'
+        }`}
+      >
+        <div className="absolute -top-24 -right-24 w-60 h-60 bg-primary/10 rounded-full blur-3xl pointer-events-none" />
+
+        {/* Step Header */}
+        <div
+          className={`flex flex-wrap items-center justify-between gap-2 mb-5 sm:mb-6 pb-3.5 sm:pb-4 border-b ${
+            isLight ? 'border-slate-100' : 'border-white/10'
+          }`}
+        >
+          <div>
+            <span className="text-[10px] font-bold tracking-[2px] uppercase text-primary bg-primary/10 px-2.5 py-1 rounded-full border border-primary/20">
+              {language === 'en' ? 'Step 3 of 5' : 'Langkah 3 dari 5'}
+            </span>
+            <h2
+              className={`font-heading text-lg sm:text-2xl tracking-[1.5px] mt-1.5 sm:mt-2 ${
+                isLight ? 'text-slate-900' : 'text-white'
+              }`}
+            >
+              {language === 'en' ? 'UPLOAD DESIGN & LIVE MOCKUP' : 'UPLOAD DESAIN & LIVE MOCKUP'}
+            </h2>
+          </div>
+
+          <div className="text-right">
+            <span className={`text-xs ${isLight ? 'text-slate-500' : 'text-gray-400'}`}>
+              {language === 'en' ? 'Design Status:' : 'Status Desain:'}
+            </span>
+            <p className={`text-sm font-bold ${hasBannerDesign ? 'text-emerald-400' : 'text-amber-400'}`}>
+              {hasBannerDesign
+                ? (language === 'en' ? 'Ready to Print' : 'Siap Cetak (Flexi Banner)')
+                : (language === 'en' ? 'Awaiting Upload' : 'Menunggu Upload')}
+            </p>
+          </div>
+        </div>
+
+        {/* Dedicated 2-column Step 3: Upload Design + Spotlight Live Mockup */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div className="lg:col-span-5 space-y-4">
+            <BannerDesignUploader
+              design={bannerDesign}
+              uploading={bannerUploading}
+              onUploadFile={handleBannerUpload}
+              onRemove={handleBannerRemove}
+              isLight={isLight}
+              language={language}
+            />
+
+            {/* Clean Active Banner Info + Optional Quick Size/Qty Adjustment */}
+            <div
+              className={`rounded-2xl border p-4 transition-colors ${
+                isLight ? 'bg-slate-50/90 border-slate-200' : 'bg-white/[0.025] border-white/10'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-primary text-[10px] font-bold uppercase tracking-[1.5px]">
+                    {language === 'en' ? 'Active Print Specification' : 'Spesifikasi Banner Aktif'}
+                  </p>
+                  <p className={`text-xs font-mono font-bold mt-1 ${isLight ? 'text-slate-900' : 'text-white'}`}>
+                    {summary.lengthCm} × {summary.widthCm} cm ({areaText} m²) • {summary.quantity} banner • {BANNER_MATERIAL}
+                  </p>
+                  <p className="text-xs font-mono font-bold text-primary mt-0.5">
+                    Total: {formatRupiah(summary.totalPrice)}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setShowQuickBannerAdjust((v) => !v)}
+                  className={`px-3 py-1.5 rounded-xl border text-[11px] font-semibold transition-all cursor-pointer shrink-0 ${
+                    isLight
+                      ? 'bg-white border-slate-200 text-slate-700 hover:border-primary/40 hover:text-primary'
+                      : 'bg-white/5 border-white/10 text-zinc-200 hover:border-primary/40 hover:text-primary'
+                  }`}
+                >
+                  {showQuickBannerAdjust
+                    ? (language === 'en' ? 'Hide' : 'Tutup')
+                    : (language === 'en' ? 'Adjust Size/Qty' : 'Ubah Ukuran/Qty')}
+                </button>
+              </div>
+
+              {showQuickBannerAdjust && (
+                <div className="mt-4 pt-4 border-t border-white/10">
+                  <BannerConfigurator
+                    bannerConfig={bannerConfig}
+                    onChange={setBannerConfig}
+                    pricePerSqm={bannerRatePerSqm}
+                    showErrors={bannerConfigError}
+                    compact
+                    showMaterial={false}
+                    isLight={isLight}
+                    language={language}
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="lg:col-span-7">
+            <BannerLiveMockup
+              lengthCm={bannerConfig?.lengthCm}
+              widthCm={bannerConfig?.widthCm}
+              orientation={bannerConfig?.orientation}
+              imageUrl={bannerDesign?.imageUrl}
+              fileName={bannerDesign?.fileName}
+              isLight={isLight}
+              language={language}
+            />
+          </div>
+        </div>
+
+        {/* Navigation */}
+        <div
+          className={`flex items-center gap-2.5 sm:gap-4 mt-8 pt-5 sm:pt-6 border-t ${
+            isLight ? 'border-slate-200' : 'border-white/10'
+          }`}
+        >
+          <button
+            type="button"
+            onClick={prevStep}
+            className="btn-glass flex items-center justify-center gap-1.5 py-3 px-4 sm:px-6 min-h-[44px] rounded-xl sm:rounded-2xl text-xs uppercase tracking-wider font-semibold text-gray-300 hover:text-white shrink-0 cursor-pointer"
+          >
+            <Icon name="arrow-left" size={16} /> <span>{language === 'en' ? 'Back' : 'Kembali'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleBannerNext}
+            disabled={bannerUploading}
+            className="btn-gradient-primary flex-1 flex items-center justify-center gap-2 py-3 px-4 sm:px-6 min-h-[44px] rounded-xl sm:rounded-2xl text-xs uppercase tracking-wider font-bold shadow-lg shadow-primary/25 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer text-center"
+          >
+            {bannerUploading ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                <span className="truncate">{language === 'en' ? 'Uploading Design...' : 'Mengunggah Desain...'}</span>
+              </>
+            ) : (
+              <>
+                <span>{language === 'en' ? 'Continue to Price Estimate' : 'Lanjut ke Estimasi Biaya'}</span>
+                <Icon name="arrow-right" size={16} className="shrink-0" />
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="rounded-2xl sm:rounded-3xl border border-white/10 bg-white/[0.03] p-4 sm:p-8 backdrop-blur-xl shadow-2xl relative overflow-hidden">
+    <div
+      className={`rounded-2xl sm:rounded-3xl border p-4 sm:p-8 backdrop-blur-xl shadow-2xl relative overflow-hidden transition-colors ${
+        isLight
+          ? 'bg-white border-slate-200 shadow-slate-900/5 text-slate-800'
+          : 'border-white/10 bg-white/[0.03] text-white'
+      }`}
+    >
       {/* Ambient background glow */}
       <div className="absolute -top-24 -right-24 w-60 h-60 bg-primary/10 rounded-full blur-3xl pointer-events-none" />
 
       {/* Step Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-5 sm:mb-6 pb-3.5 sm:pb-4 border-b border-white/10">
+      <div
+        className={`flex flex-wrap items-center justify-between gap-2 mb-5 pb-3.5 border-b ${
+          isLight ? 'border-slate-100' : 'border-white/10'
+        }`}
+      >
         <div>
           <span className="text-[10px] font-bold tracking-[2px] uppercase text-primary bg-primary/10 px-2.5 py-1 rounded-full border border-primary/20">
             {language === 'en' ? 'Step 3 of 5' : 'Langkah 3 dari 5'}
           </span>
-          <h2 className="font-heading text-lg sm:text-2xl text-white tracking-[1.5px] mt-1.5 sm:mt-2">
+          <h2
+            className={`font-heading text-lg sm:text-2xl tracking-[1.5px] mt-1.5 sm:mt-2 ${
+              isLight ? 'text-slate-900' : 'text-white'
+            }`}
+          >
             {language === 'en' ? 'DESIGN & MOCKUP' : 'DESAIN & MOCKUP'}
           </h2>
         </div>
         <div className="text-right">
-          <span className="text-xs text-gray-400">{language === 'en' ? 'Design Status:' : 'Status Desain:'}</span>
-          <p className="text-sm font-semibold text-white">
+          <span className={`text-xs ${isLight ? 'text-slate-500' : 'text-gray-400'}`}>
+            {language === 'en' ? 'Status:' : 'Status Desain:'}
+          </span>
+          <p className={`text-sm font-bold ${allAreasFilled ? 'text-emerald-400' : isLight ? 'text-slate-900' : 'text-white'}`}>
             {language === 'en'
-              ? `${completedAreas} of ${totalAreas} Areas Filled`
+              ? `${completedAreas}/${totalAreas} Area Ready`
               : `${completedAreas} dari ${totalAreas} Area Terisi`}
           </p>
         </div>
       </div>
 
-      {/* Method Tabs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3 mb-5 sm:mb-6">
+      {/* Sleek Segmented Method Tabs (No clipped multi-line text) */}
+      <div
+        className={`grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1.5 rounded-2xl border mb-6 ${
+          isLight ? 'bg-slate-100 border-slate-200' : 'bg-black/30 border-white/10'
+        }`}
+      >
         {getTabs(language).map((tab) => {
           const IconComp = tab.icon;
           const isActive = activeTab === tab.id;
@@ -593,120 +989,82 @@ export default function Step4Design() {
             <button
               key={tab.id}
               type="button"
-              onClick={() => setActiveTab(tab.id)}
-              className={`flex items-center gap-2 sm:gap-3 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl font-medium transition-all duration-300 text-left border cursor-pointer ${
+              onClick={() => handleTabChange(tab.id)}
+              title={tab.fullDesc}
+              className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-[13px] font-bold transition-all duration-200 cursor-pointer ${
                 isActive
-                  ? 'btn-gradient-primary border-primary/40 shadow-lg shadow-primary/25 scale-[1.01]'
-                  : 'border-white/10 bg-white/[0.02] text-gray-300 hover:border-white/20 hover:bg-white/[0.05] hover:text-white'
+                  ? 'bg-gradient-to-r from-primary to-[#ff58a0] text-white shadow-md shadow-primary/25'
+                  : isLight
+                  ? 'text-slate-600 hover:text-slate-900 hover:bg-white/80'
+                  : 'text-zinc-400 hover:text-white hover:bg-white/5'
               }`}
             >
-              <div
-                className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl flex items-center justify-center shrink-0 ${
-                  isActive ? 'bg-white/20 shadow-inner' : 'bg-white/5 border border-white/10'
-                }`}
-              >
-                <IconComp className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="text-xs sm:text-sm font-bold text-white truncate">{tab.label}</p>
-                <p className={`text-[10px] sm:text-[11px] leading-tight mt-0.5 line-clamp-1 sm:line-clamp-2 ${isActive ? 'text-white/80' : 'text-gray-400'}`}>
-                  {tab.fullDesc}
-                </p>
-              </div>
+              <IconComp className="w-4 h-4 shrink-0" />
+              <span className="truncate">{tab.label}</span>
             </button>
           );
         })}
       </div>
 
-      {/* TAB 1: UPLOAD DESAIN (DEFAULT TAMPILAN AWAL) */}
+      {/* TAB 1: UPLOAD DESAIN (CLEAN & FOCUSED) */}
       {activeTab === 'upload' && (
-        <div className="space-y-6">
-          {/* Area Progress & Quota Bar */}
-          <div className="bg-ink/70 border border-white/10 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex-1">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-gray-300 text-xs font-bold tracking-[1px] uppercase">
-                  {language === 'en' ? 'Design Placement Progress' : 'Progres Penempatan Desain Kaos'}
-                </span>
-                <span className={`text-xs font-bold ${allAreasFilled ? 'text-emerald-400' : 'text-primary'}`}>
-                  {language === 'en'
-                    ? `${completedAreas} of ${totalAreas} Areas Filled`
-                    : `${completedAreas} dari ${totalAreas} Area Terisi`}
-                </span>
-              </div>
-              <div className="w-full h-2.5 bg-white/5 rounded-full overflow-hidden border border-white/10">
-                <div
-                  className={`h-full rounded-full transition-all duration-500 ${
-                    allAreasFilled ? 'bg-gradient-to-r from-emerald-500 to-green-400' : 'btn-gradient-primary'
-                  }`}
-                  style={{ width: `${totalAreas > 0 ? (completedAreas / totalAreas) * 100 : 0}%` }}
-                />
-              </div>
-            </div>
-            {allAreasFilled ? (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs font-bold self-start sm:self-auto">
-                <Check size={14} /> {language === 'en' ? 'All Areas Ready' : 'Semua Area Siap'}
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary/10 border border-primary/20 text-primary text-xs font-medium self-start sm:self-auto">
-                <UploadCloud size={14} /> {language === 'en' ? 'Upload files below' : 'Upload file di bawah ini'}
-              </span>
-            )}
-          </div>
-
-          {/* Plastisol Max 2 Colors Notice */}
+        <div className="space-y-4">
+          {/* Compact Plastisol inline notice */}
           {isPlastisolSablon && (
-            <div className="p-3.5 sm:p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-start gap-3">
-              <Info size={18} className="text-amber-400 shrink-0 mt-0.5" />
-              <div className="text-xs sm:text-[13px] text-amber-200/90 leading-relaxed">
-                <span className="font-bold text-amber-300">
-                  {language === 'en' ? 'Plastisol Print Notice:' : 'Catatan Sablon Plastisol:'}
-                </span>{' '}
+            <div className={`px-3.5 py-2.5 rounded-xl border flex items-center gap-2.5 text-xs ${
+              isLight ? 'bg-amber-50 border-amber-200 text-amber-800' : 'bg-amber-500/10 border-amber-500/25 text-amber-200'
+            }`}>
+              <Info size={15} className="text-amber-400 shrink-0" />
+              <span>
+                <strong className={isLight ? 'text-amber-900' : 'text-amber-300'}>
+                  {language === 'en' ? 'Plastisol:' : 'Catatan Plastisol:'}
+                </strong>{' '}
                 {language === 'en'
-                  ? 'Uploaded design artwork can contain a maximum of 2 colors only (solid colors without gradients).'
-                  : 'Untuk model sablon Plastisol, gambar desain yang diupload maksimal hanya 2 warna saja (warna solid tanpa gradasi).'}
-              </div>
+                  ? 'Max 2 solid colors only (no gradients).'
+                  : 'Desain maksimal 2 warna solid (tanpa gradasi).'}
+              </span>
             </div>
           )}
 
           {/* Print Areas Upload Cards */}
-          <div className={`grid gap-5 ${printAreas.length > 1 ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1'}`}>
+          <div className={`grid gap-4 ${printAreas.length > 1 ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1'}`}>
             {printAreas.map((area, index) => {
               const isFilled = Boolean(area.design?.imageUrl && area.design?.id);
               return (
                 <div
                   key={index}
-                  className={`bg-ink/80 border rounded-2xl p-5 transition-all duration-300 relative ${
+                  className={`border rounded-2xl p-4 sm:p-5 transition-all duration-300 relative ${
                     isFilled
-                      ? 'border-emerald-500/40 shadow-lg shadow-emerald-500/5'
-                      : 'border-white/10 hover:border-white/20'
+                      ? (isLight ? 'bg-emerald-50/30 border-emerald-300 shadow-sm' : 'bg-ink/80 border-emerald-500/40 shadow-lg shadow-emerald-500/5')
+                      : (isLight ? 'bg-slate-50/70 border-slate-200 hover:border-slate-300' : 'bg-ink/80 border-white/10 hover:border-white/20')
                   }`}
                 >
-                  <div className="flex items-start sm:items-center justify-between gap-3 mb-3.5 pb-3 border-b border-white/5">
+                  <div className={`flex items-center justify-between gap-3 mb-3.5 pb-3 border-b ${
+                    isLight ? 'border-slate-200/80' : 'border-white/5'
+                  }`}>
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-[10px] font-bold tracking-[1.5px] uppercase px-2.5 py-0.5 rounded-md bg-primary/20 text-primary border border-primary/30 shrink-0">
+                        <span className="text-[10px] font-bold tracking-[1.5px] uppercase px-2 py-0.5 rounded-md bg-primary/15 text-primary border border-primary/25 shrink-0">
                           {language === 'en' ? `Area ${index + 1}` : `Area ${index + 1}`}
                         </span>
-                        <span className="text-white text-sm sm:text-base font-bold truncate">
+                        <span className={`text-sm sm:text-base font-bold truncate ${isLight ? 'text-slate-900' : 'text-white'}`}>
                           {td(getPositionLabel(area.position))}
                         </span>
+                        <span className={`text-[11px] font-mono ${isLight ? 'text-slate-500' : 'text-zinc-400'}`}>
+                          • {td(getSizeLabel(area.printSize))}
+                        </span>
                       </div>
-                      <p className="text-zinc-400 text-xs mt-1">
-                        {language === 'en' ? 'Print Dimension:' : 'Dimensi Cetak:'}{' '}
-                        <span className="text-white font-medium">{td(getSizeLabel(area.printSize))}</span>
-                      </p>
                     </div>
 
                     <div className="shrink-0">
                       {isFilled ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] sm:text-[11px] font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 whitespace-nowrap">
                           <Check size={12} /> {language === 'en' ? 'Attached' : 'Terpasang'}
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] sm:text-[11px] font-semibold bg-amber-500/10 text-amber-400 border border-amber-500/20 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-semibold bg-amber-500/10 text-amber-400 border border-amber-500/20 whitespace-nowrap">
                           <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
-                          {language === 'en' ? 'No Design' : 'Belum Ada Desain'}
+                          {language === 'en' ? 'Required' : 'Wajib Upload'}
                         </span>
                       )}
                     </div>
@@ -732,17 +1090,19 @@ export default function Step4Design() {
                     </div>
                   )}
 
-                  {/* Active Design Indicator & Quick actions */}
+                  {/* Active Design Footer Action */}
                   {area.design?.imageUrl && (
-                    <div className="mt-3 flex items-center justify-between pt-2 border-t border-white/5">
-                      <div className="flex items-center gap-2 text-[11px] text-emerald-400 font-medium">
-                        <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                        {language === 'en' ? 'Artwork ready for printing' : 'Artwork siap cetak'}
-                      </div>
+                    <div className={`mt-3 flex items-center justify-between pt-2.5 border-t ${
+                      isLight ? 'border-slate-200/80' : 'border-white/5'
+                    }`}>
+                      <span className="flex items-center gap-1.5 text-[11px] text-emerald-400 font-semibold">
+                        <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                        {language === 'en' ? 'Ready for printing' : 'Siap cetak'}
+                      </span>
                       <button
                         type="button"
                         onClick={() => setActiveTab('mockup')}
-                        className="text-[11px] font-semibold text-primary hover:underline flex items-center gap-1 cursor-pointer"
+                        className="text-[11px] font-bold text-primary hover:underline flex items-center gap-1 cursor-pointer"
                       >
                         {language === 'en' ? 'Preview 3D Mockup' : 'Lihat Mockup 3D'} →
                       </button>
@@ -752,322 +1112,113 @@ export default function Step4Design() {
               );
             })}
           </div>
+        </div>
+      )}
 
-          {/* Design Guidelines Hint Card (Collapsible) */}
-          <div className="rounded-2xl bg-white/[0.02] border border-white/10 backdrop-blur-sm overflow-hidden transition-all duration-300">
-            {/* Header / Toggle Button */}
-            <div
-              onClick={() => setShowGuidelines((prev) => !prev)}
-              className="p-3.5 sm:p-4 flex items-center justify-between cursor-pointer select-none hover:bg-white/[0.03] transition-colors"
-              role="button"
-              tabIndex={0}
-              aria-expanded={showGuidelines}
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-7 h-7 rounded-lg bg-primary/15 text-primary flex items-center justify-center shrink-0">
-                  <Info size={15} />
+      {/* TAB 2: AI GENERATE (CLEAN, SIMPLE & STUDIO-SYNCED) */}
+      {activeTab === 'ai' && (
+        <div className="space-y-4">
+          {/* Hidden File Input for direct upload inside AI Generate */}
+          <input
+            ref={aiFileInputRef}
+            type="file"
+            accept="image/png,image/jpg,image/jpeg,image/webp,image/heic"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) handleSendImage(file, aiUploadTargetRef.current);
+              if (e.target) e.target.value = '';
+            }}
+            className="hidden"
+          />
+
+          {/* Compact Control Strip: Area Target Pills + Quotas */}
+          <div className={`rounded-2xl border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 ${
+            isLight ? 'bg-slate-50 border-slate-200' : 'bg-ink/60 border-white/10'
+          }`}>
+            <div className="flex flex-wrap items-center gap-2">
+              {printAreas.length > 1 ? (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className={`text-[11px] font-medium ${isLight ? 'text-slate-500' : 'text-zinc-400'}`}>
+                    {language === 'en' ? 'AI Chat Target:' : 'Target AI Chat:'}
+                  </span>
+                  {printAreas.map((area, i) => {
+                    const isTarget = selectedAreaIndex === i;
+                    return (
+                      <button
+                        key={i}
+                        type="button"
+                        onClick={() => setSelectedAreaIndex(i)}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-[11px] font-bold transition-all cursor-pointer ${
+                          isTarget
+                            ? 'bg-primary text-white border-primary shadow-sm'
+                            : isLight
+                            ? 'bg-white border-slate-200 text-slate-700 hover:border-primary/40'
+                            : 'bg-black/30 border-white/10 text-zinc-300 hover:border-primary/50 hover:text-white'
+                        }`}
+                      >
+                        <span className={`w-1.5 h-1.5 rounded-full ${area.design?.imageUrl ? 'bg-emerald-400' : isTarget ? 'bg-white/70' : 'bg-amber-400'}`} />
+                        <span>Area {i + 1} ({td(getPositionLabel(area.position))})</span>
+                      </button>
+                    );
+                  })}
                 </div>
-                <div className="min-w-0">
-                  <h5 className="text-xs sm:text-sm font-bold text-white uppercase tracking-wider truncate">
-                    {language === 'en' ? 'Artwork Guidelines' : 'Petunjuk File Desain Siap Cetak'}
-                  </h5>
-                  <p className="text-[10px] sm:text-xs text-zinc-400">
-                    {showGuidelines
-                      ? (language === 'en' ? 'Click to hide guidelines' : 'Bisa ditutup jika sudah paham')
-                      : (language === 'en' ? 'Click to view file recommendations' : 'Klik untuk melihat tips format, resolusi & sablon')}
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0 ml-2">
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setShowGuidelines((prev) => !prev);
-                  }}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium bg-white/5 hover:bg-white/10 text-zinc-300 hover:text-white border border-white/10 transition-colors"
-                >
-                  {showGuidelines ? (
-                    <>
-                      <X size={13} className="text-zinc-400" />
-                      <span>{language === 'en' ? 'Close' : 'Tutup'}</span>
-                    </>
-                  ) : (
-                    <>
-                      <ChevronDown size={13} className="text-primary" />
-                      <span className="text-primary font-semibold">{language === 'en' ? 'Open' : 'Buka'}</span>
-                    </>
-                  )}
-                </button>
-              </div>
+              ) : (
+                <span className={`inline-flex items-center gap-1.5 text-xs font-semibold ${
+                  isLight ? 'text-slate-700' : 'text-zinc-200'
+                }`}>
+                  <span className="w-2 h-2 rounded-full bg-primary" />
+                  Area 1 • {td(getPositionLabel(printAreas[0]?.position))}
+                </span>
+              )}
+
+              {isPlastisolSablon && (
+                <span className={`text-[11px] font-medium px-2.5 py-0.5 rounded-lg border ${
+                  isLight ? 'bg-amber-50 border-amber-200 text-amber-800' : 'bg-amber-500/10 border-amber-500/25 text-amber-300'
+                }`}>
+                  {language === 'en' ? 'Plastisol: max 2 solid colors' : 'Plastisol: maks 2 warna solid'}
+                </span>
+              )}
             </div>
 
-            {/* Collapsible Guidelines Content */}
-            {showGuidelines && (
-              <div className="px-3.5 sm:px-4 pb-3.5 sm:pb-4 pt-1 border-t border-white/5">
-                <div className={`grid grid-cols-1 sm:grid-cols-2 ${isFullColorSablon ? 'lg:grid-cols-3' : 'lg:grid-cols-4'} gap-2.5 sm:gap-3 text-xs text-zinc-300`}>
-                  <div className="bg-black/40 p-3 rounded-xl border border-white/5 flex flex-col gap-1">
-                    <span className="font-semibold text-emerald-400 text-xs sm:text-[13px] inline-flex items-center gap-1.5">
-                      <Sparkles size={14} className="text-emerald-400 shrink-0" />
-                      {language === 'en' ? 'Transparent PNG' : 'Latar Transparan'}
-                    </span>
-                    <p className="text-[11px] sm:text-xs text-zinc-400 leading-relaxed">
-                      {language === 'en'
-                        ? 'Recommended PNG with transparent background so no white box prints on shirt.'
-                        : 'Disarankan PNG tanpa background agar tidak ikut tercetak kotak putih di kaos.'}
-                    </p>
-                  </div>
-                  <div className="bg-black/40 p-3 rounded-xl border border-white/5 flex flex-col gap-1">
-                    <span className="font-semibold text-blue-400 text-xs sm:text-[13px] inline-flex items-center gap-1.5">
-                      <ZoomIn size={14} className="text-blue-400 shrink-0" />
-                      {language === 'en' ? 'High Resolution' : 'Resolusi Tajam'}
-                    </span>
-                    <p className="text-[11px] sm:text-xs text-zinc-400 leading-relaxed">
-                      {language === 'en'
-                        ? 'Use sharp images (min. 1000px or 300 DPI). Avoid blurry WhatsApp screenshots.'
-                        : 'Gunakan gambar tajam (min. 1000px atau 300 DPI). Hindari screenshot buram.'}
-                    </p>
-                  </div>
-                  <div className="bg-black/40 p-3 rounded-xl border border-white/5 flex flex-col gap-1">
-                    <span className="font-semibold text-purple-400 text-xs sm:text-[13px] inline-flex items-center gap-1.5">
-                      <FileImage size={14} className="text-purple-400 shrink-0" />
-                      {language === 'en' ? 'Supported Formats' : 'Format & Ukuran'}
-                    </span>
-                    <p className="text-[11px] sm:text-xs text-zinc-400 leading-relaxed">
-                      {language === 'en'
-                        ? 'PNG, JPG, WebP, & Apple HEIC supported. Max size 10MB per design.'
-                        : 'Mendukung PNG, JPG, WebP, dan foto Apple HEIC. Ukuran maksimal 10MB.'}
-                    </p>
-                  </div>
-                  {!isFullColorSablon && (
-                    <div className="bg-black/40 p-3 rounded-xl border border-white/5 flex flex-col gap-1">
-                      <span className="font-semibold text-amber-400 text-xs sm:text-[13px] inline-flex items-center gap-1.5">
-                        <Palette size={14} className="text-amber-400 shrink-0" />
-                        {language === 'en' ? 'Print Method' : 'Kesesuaian Sablon'}
-                      </span>
-                      <p className="text-[11px] sm:text-xs text-zinc-400 leading-relaxed">
-                        {language === 'en'
-                          ? 'Plastisol print: design artwork is limited to max 2 solid colors only (no gradients).'
-                          : 'Sablon Plastisol: Gambar desain maksimal hanya 2 warna saja (warna solid tanpa gradasi).'}
-                      </p>
-                    </div>
-                  )}
-                </div>
+            {quota && (
+              <div className="flex items-center gap-1.5 text-[11px]">
+                <span className={`px-2.5 py-1 rounded-xl border font-medium ${
+                  quota.generate.unlimited || quota.generate.remaining > 0
+                    ? 'border-primary/35 text-primary bg-primary/10'
+                    : isLight ? 'border-slate-200 text-slate-500 bg-white' : 'border-white/10 text-zinc-400 bg-white/5'
+                }`}>
+                  {language === 'en' ? 'Generate: ' : 'Buat AI: '}
+                  {quota.generate.unlimited ? (language === 'en' ? 'Unlimited' : 'Tak terbatas') : `${quota.generate.remaining}/${quota.generate.limit}`}
+                </span>
+                <span className={`px-2.5 py-1 rounded-xl border font-medium ${
+                  quota.edit.unlimited || quota.edit.remaining > 0
+                    ? 'border-primary/35 text-primary bg-primary/10'
+                    : isLight ? 'border-slate-200 text-slate-500 bg-white' : 'border-white/10 text-zinc-400 bg-white/5'
+                }`}>
+                  {language === 'en' ? 'Edit: ' : 'Edit AI: '}
+                  {quota.edit.unlimited ? (language === 'en' ? 'Unlimited' : 'Tak terbatas') : `${quota.edit.remaining}/${quota.edit.limit}`}
+                </span>
               </div>
             )}
           </div>
 
-          {/* AI Switch Banner */}
-          <div className="p-5 rounded-2xl bg-gradient-to-r from-primary/15 via-purple-600/10 to-transparent border border-primary/25 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg shadow-primary/5">
-            <div className="flex items-start gap-3.5">
-              <div className="w-11 h-11 rounded-2xl bg-primary/20 border border-primary/30 flex items-center justify-center text-primary shrink-0 shadow-inner">
-                <Zap size={22} />
-              </div>
-              <div>
-                <h4 className="font-heading text-white text-base font-bold tracking-wide">
-                  {language === 'en' ? 'Don’t have a design file ready?' : 'Belum punya file desain siap cetak?'}
-                </h4>
-                <p className="text-zinc-400 text-xs mt-0.5 max-w-xl">
-                  {language === 'en'
-                    ? 'Use our AI Designer Consultant to discuss concepts, refine graphics, and generate custom designs automatically.'
-                    : 'Gunakan AI Designer Consultant untuk mendiskusikan konsep idemu dan membuat desain kustom instan dengan bantuan AI.'}
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setActiveTab('ai')}
-              className="btn-gradient-primary px-5 py-2.5 rounded-xl text-xs font-bold shrink-0 flex items-center gap-2 cursor-pointer shadow-md shadow-primary/25"
-            >
-              <Zap size={15} /> {language === 'en' ? 'Create with AI' : 'Buat dengan AI'}
-            </button>
-          </div>
-
-          {/* History Designs (Quick Pick) */}
-          {historyDesigns.length > 0 && (
-            <div className="bg-ink/60 border border-white/10 rounded-2xl p-3.5 sm:p-5">
-              {/* Header: Responsive stacking to prevent text squishing on mobile */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3 mb-3.5">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <div className="w-6 h-6 rounded-lg bg-primary/20 border border-primary/30 flex items-center justify-center text-primary shrink-0">
-                    <Clock className="w-3.5 h-3.5" />
-                  </div>
-                  <h4 className="text-white text-xs sm:text-sm font-bold tracking-wide">
-                    {language === 'en' ? 'Pick from Your Design History' : 'Pilih dari Riwayat Desain Anda'}
-                  </h4>
-                  {historyTotal > 0 && (
-                    <span className="text-zinc-300 text-[11px] font-semibold bg-white/10 border border-white/10 px-2.5 py-0.5 rounded-full">
-                      {historyTotal} {language === 'en' ? 'designs' : 'desain'}
-                    </span>
-                  )}
-                </div>
-                <div className="flex items-center justify-between sm:justify-end gap-2 text-[11px] text-zinc-400 w-full sm:w-auto">
-                  <span className="sm:hidden text-primary font-bold text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-md bg-primary/10 border border-primary/20 flex items-center gap-1 shrink-0">
-                    <span className="text-xs">⇄</span> {language === 'en' ? 'Swipe' : 'Bisa Digeser'}
-                  </span>
-                  <span className="truncate">
-                    {language === 'en' ? 'Tap image to apply to active area' : 'Klik gambar untuk langsung menerapkan ke area'}
-                  </span>
-                </div>
-              </div>
-
-              {/* Swipeable Gallery with touch-pan-x, snap, and navigation controls */}
-              <div className="relative group">
-                {/* Arrow Left */}
-                <button
-                  type="button"
-                  onClick={() => scrollHistory('left')}
-                  className="hidden sm:flex absolute -left-3 top-1/2 -translate-y-1/2 z-10 w-7 h-7 rounded-full bg-[#181120]/95 border border-white/20 text-white shadow-xl items-center justify-center hover:bg-primary transition-all opacity-0 group-hover:opacity-100 cursor-pointer"
-                  title="Geser ke kiri"
-                  aria-label="Scroll left"
-                >
-                  <ChevronLeft size={16} />
-                </button>
-
-                <div
-                  ref={historyScrollRef}
-                  className="flex gap-2.5 sm:gap-3 overflow-x-auto pb-2.5 pt-1 scrollbar-thin scroll-smooth snap-x snap-mandatory touch-pan-x overscroll-x-contain -mx-1 px-1"
-                  style={{ WebkitOverflowScrolling: 'touch' }}
-                >
-                  {historyDesigns.map((d) => (
-                    <button
-                      key={d.id}
-                      type="button"
-                      onClick={() => handleSelectHistory(d)}
-                      className="relative shrink-0 w-20 h-20 sm:w-24 sm:h-24 rounded-xl overflow-hidden border border-white/10 hover:border-primary/60 hover:ring-2 hover:ring-primary/20 transition-all group/item bg-black/40 cursor-pointer snap-start active:scale-95"
-                      title={d.prompt || 'Desain tersimpan'}
-                    >
-                      <img src={d.imageUrl} alt="History" className="w-full h-full object-cover" />
-                      <div className="absolute inset-0 bg-black/0 group-hover/item:bg-black/50 transition-colors flex items-center justify-center opacity-0 group-hover/item:opacity-100">
-                        <span className="text-white text-[10px] font-bold bg-primary px-2 py-0.5 rounded-lg shadow">
-                          {language === 'en' ? 'Apply' : 'Gunakan'}
-                        </span>
-                      </div>
-                    </button>
-                  ))}
-                  {historyLoading && (
-                    <div className="shrink-0 w-20 h-20 sm:w-24 sm:h-24 rounded-xl border border-white/10 flex items-center justify-center bg-black/30 snap-start">
-                      <Loader2 className="w-5 h-5 animate-spin text-gray" />
-                    </div>
-                  )}
-                </div>
-
-                {/* Arrow Right */}
-                <button
-                  type="button"
-                  onClick={() => scrollHistory('right')}
-                  className="hidden sm:flex absolute -right-3 top-1/2 -translate-y-1/2 z-10 w-7 h-7 rounded-full bg-[#181120]/95 border border-white/20 text-white shadow-xl items-center justify-center hover:bg-primary transition-all opacity-0 group-hover:opacity-100 cursor-pointer"
-                  title="Geser ke kanan"
-                  aria-label="Scroll right"
-                >
-                  <ChevronRight size={16} />
-                </button>
-              </div>
-
-              {historyHasMore && (
-                <div className="mt-2.5 flex items-center justify-between">
-                  <button
-                    type="button"
-                    onClick={() => loadHistory(historyPage + 1)}
-                    disabled={historyLoading}
-                    className="text-xs px-3.5 py-1.5 rounded-xl border border-white/10 text-zinc-300 hover:text-white hover:border-primary/50 transition-colors disabled:opacity-50 cursor-pointer"
-                  >
-                    {language === 'en' ? 'Load More Designs' : 'Muat Lebih Banyak'}
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* TAB 2: AI GENERATE */}
-      {activeTab === 'ai' && (
-        <div className="space-y-6">
-          {/* Target Area Bar & Quota Info */}
-          <div className="bg-ink/70 border border-white/10 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-primary/20 border border-primary/30 flex items-center justify-center text-primary shrink-0">
-                <Zap size={18} />
-              </div>
-              <div>
-                <h3 className="font-heading text-sm font-bold text-white tracking-wide">
-                  {language === 'en' ? 'AI Designer Consultant' : 'AI Designer Consultant'}
-                </h3>
-                <p className="text-zinc-400 text-[11px]">
-                  {language === 'en'
-                    ? 'Discuss your concept in chat, generate artwork, and apply to order areas'
-                    : 'Diskusikan konsep dengan AI, buat artwork otomatis, dan terapkan ke area pesanan'}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {printAreas.length > 1 && (
-                <div className="flex items-center gap-1.5 bg-black/40 border border-white/10 rounded-xl px-2.5 py-1 text-xs">
-                  <span className="text-zinc-400">{language === 'en' ? 'Target Area:' : 'Area Tujuan:'}</span>
-                  <select
-                    value={selectedAreaIndex}
-                    onChange={(e) => setSelectedAreaIndex(Number(e.target.value))}
-                    className="bg-transparent text-white font-semibold focus:outline-none cursor-pointer"
-                  >
-                    {printAreas.map((area, i) => (
-                      <option key={i} value={i} className="bg-[#170e1c] text-white">
-                        Area {i + 1} ({getPositionLabel(area.position)})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-              {quota && (
-                <div className="flex gap-1.5 text-[10px]">
-                  <span
-                    className={`px-2.5 py-1 rounded-xl border ${
-                      quota.generate.unlimited || quota.generate.remaining > 0
-                        ? 'border-primary/40 text-primary bg-primary/10 font-medium'
-                        : 'border-gray text-gray bg-white/5'
-                    }`}
-                  >
-                    {language === 'en' ? 'Generate: ' : 'Kuota Buat: '}
-                    {quota.generate.unlimited
-                      ? language === 'en'
-                        ? 'Unlimited'
-                        : 'Tak terbatas'
-                      : `${quota.generate.remaining}/${quota.generate.limit}`}
-                  </span>
-                  <span
-                    className={`px-2.5 py-1 rounded-xl border ${
-                      quota.edit.unlimited || quota.edit.remaining > 0
-                        ? 'border-primary/40 text-primary bg-primary/10 font-medium'
-                        : 'border-gray text-gray bg-white/5'
-                    }`}
-                  >
-                    {language === 'en' ? 'Edit: ' : 'Kuota Edit: '}
-                    {quota.edit.unlimited
-                      ? language === 'en'
-                        ? 'Unlimited'
-                        : 'Tak terbatas'
-                      : `${quota.edit.remaining}/${quota.edit.limit}`}
-                  </span>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* 2-Column AI Grid */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* Left: Chat & Quick ideas */}
-            <div>
-              <div className="mb-4">
-                <AiChatPanel
-                  messages={messages}
-                  chatLoading={chatLoading}
-                  onSend={handleSendMessage}
-                  onSendImage={handleSendImage}
-                  heightClass="h-80"
-                />
-              </div>
+          {/* 2-Column Clean Workspace */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            {/* Left: Chat Panel + Final Design Trigger + Quick Ideas */}
+            <div className={`${printAreas.length > 1 ? 'lg:col-span-6' : 'lg:col-span-7'} space-y-3`}>
+              <AiChatPanel
+                messages={messages}
+                chatLoading={chatLoading}
+                onSend={handleSendMessage}
+                onSendImage={(file) => handleSendImage(file, selectedAreaIndex)}
+                heightClass="h-80"
+                headerTitle={language === 'en' ? 'AI Design Assistant' : 'Asisten Desain AI'}
+                headerSubtitle={
+                  printAreas.length > 1
+                    ? (language === 'en' ? `Chat for Area ${selectedAreaIndex + 1} or attach image (📎)` : `Diskusi untuk Area ${selectedAreaIndex + 1} atau lampirkan gambar (📎)`)
+                    : (language === 'en' ? 'Chat your idea or attach a reference image (📎)' : 'Tulis ide atau lampirkan gambar referensi (📎)')
+                }
+              />
 
               {readySummary && (
                 <DesignSummary
@@ -1077,32 +1228,26 @@ export default function Step4Design() {
                   quota={quota}
                   language={language}
                   td={td}
+                  isLight={isLight}
                 />
               )}
 
-              {generating && !readySummary && (
-                <div className="flex flex-col items-center py-6 mb-4 bg-ink/60 border border-white/10 rounded-2xl">
-                  <Loader2 className="w-8 h-8 animate-spin text-primary mb-3" />
-                  <p className="text-white text-xs font-semibold">
-                    {language === 'en' ? 'AI is creating your design...' : 'AI sedang membuat artwork pesananmu...'}
-                  </p>
-                  <p className="text-zinc-400 text-[11px] mt-1">
-                    {language === 'en' ? 'This usually takes 10-30 seconds' : 'Memerlukan waktu sekitar 10-30 detik'}
-                  </p>
-                </div>
-              )}
-
-              <label className="text-zinc-300 text-[11px] font-bold tracking-[1px] uppercase mb-2 block">
-                {language === 'en' ? 'Quick Prompt Ideas' : 'Ide Cepat'}
-              </label>
-              <div className="flex flex-wrap gap-2 mb-4">
+              {/* Quick Idea Chips */}
+              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                <span className={`text-[11px] font-semibold mr-1 ${isLight ? 'text-slate-500' : 'text-zinc-400'}`}>
+                  {language === 'en' ? 'Ideas:' : 'Ide cepat:'}
+                </span>
                 {QUICK_IDEAS.map((idea) => (
                   <button
                     key={idea}
                     type="button"
                     onClick={() => handleSendMessage(idea)}
                     disabled={chatLoading}
-                    className="text-[11px] px-3 py-1.5 rounded-xl border border-white/10 bg-white/[0.02] text-zinc-300 hover:text-white hover:border-primary/50 hover:bg-primary/10 transition-colors disabled:opacity-50 cursor-pointer"
+                    className={`text-[11px] px-2.5 py-1 rounded-lg border transition-colors disabled:opacity-50 cursor-pointer ${
+                      isLight
+                        ? 'bg-slate-50 border-slate-200 text-slate-700 hover:border-primary/50 hover:text-primary hover:bg-primary/5'
+                        : 'bg-white/[0.03] border-white/10 text-zinc-300 hover:text-white hover:border-primary/50 hover:bg-primary/10'
+                    }`}
                   >
                     {idea}
                   </button>
@@ -1110,129 +1255,280 @@ export default function Step4Design() {
               </div>
             </div>
 
-            {/* Right: Results, Edit, and Actions */}
-            <div className="space-y-5">
-              {/* Chat Results */}
-              {chatResults.length > 0 && !generating ? (
-                <div className="bg-ink/70 border border-white/10 rounded-2xl p-4">
-                  <div className="flex items-center justify-between mb-3">
-                    <p className="text-white text-xs font-bold tracking-[1px] uppercase">
-                      {language === 'en' ? 'Generated Designs' : 'Hasil Desain AI'}
-                    </p>
-                    <span className="text-[11px] text-zinc-400">
-                      {language === 'en' ? 'Click to apply' : 'Klik untuk terapkan ke pesanan'}
-                    </span>
-                  </div>
+            {/* Right: Show ALL Area Cards simultaneously (no dropdown needed when 2 areas!) + Recent Designs */}
+            <div className={`${printAreas.length > 1 ? 'lg:col-span-6' : 'lg:col-span-5'} space-y-4`}>
+              <div className={printAreas.length > 1 ? 'grid grid-cols-1 sm:grid-cols-2 gap-3' : 'space-y-4'}>
+                {printAreas.map((area, areaIdx) => {
+                  const previewDesign = getAreaPreviewDesign(areaIdx);
+                  const isTarget = selectedAreaIndex === areaIdx;
+                  const isAreaGenerating = generating && isTarget;
+                  const isAreaEditing = editingAreaIdx === areaIdx;
+                  const isAreaEnhancing = enhancingAreaIdx === areaIdx;
+                  const areaEditVal = areaEditPrompts[areaIdx] || '';
 
-                  <div className="grid grid-cols-3 gap-2.5">
+                  return (
+                    <div
+                      key={areaIdx}
+                      onClick={() => {
+                        if (selectedAreaIndex !== areaIdx) setSelectedAreaIndex(areaIdx);
+                      }}
+                      className={`rounded-2xl border p-3.5 transition-all ${
+                        printAreas.length > 1 && isTarget
+                          ? isLight
+                            ? 'bg-white border-primary/60 ring-2 ring-primary/15 shadow-sm'
+                            : 'bg-ink/80 border-primary/60 ring-1 ring-primary/25'
+                          : isLight
+                          ? 'bg-slate-50/70 border-slate-200 hover:border-slate-300'
+                          : 'bg-ink/70 border-white/10 hover:border-white/20'
+                      }`}
+                    >
+                      {/* Card Header */}
+                      <div className={`flex items-center justify-between gap-2 pb-2.5 mb-2.5 border-b ${
+                        isLight ? 'border-slate-200' : 'border-white/10'
+                      }`}>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <p className={`text-xs font-bold uppercase tracking-wider truncate ${isLight ? 'text-slate-800' : 'text-white'}`}>
+                              {language === 'en' ? `Area ${areaIdx + 1}` : `Desain Area ${areaIdx + 1}`}
+                            </p>
+                            {printAreas.length > 1 && isTarget && (
+                              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-primary/15 text-primary shrink-0">
+                                AI
+                              </span>
+                            )}
+                          </div>
+                          <p className={`text-[11px] truncate ${isLight ? 'text-slate-500' : 'text-zinc-400'}`}>
+                            {td(getPositionLabel(area.position))}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              aiUploadTargetRef.current = areaIdx;
+                              aiFileInputRef.current?.click();
+                            }}
+                            disabled={chatLoading || generating}
+                            className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-semibold transition-all cursor-pointer disabled:opacity-50 ${
+                              isLight
+                                ? 'bg-white border-slate-200 text-slate-700 hover:border-primary hover:text-primary'
+                                : 'bg-white/5 border-white/10 text-zinc-200 hover:border-primary/50 hover:text-white'
+                            }`}
+                          >
+                            <UploadCloud size={12} className="text-primary" />
+                            <span>{previewDesign ? (language === 'en' ? 'Replace' : 'Ganti') : 'Upload'}</span>
+                          </button>
+
+                          {area?.design?.imageUrl && (
+                            <button
+                              type="button"
+                              onClick={() => handleAreaRemove(areaIdx)}
+                              title={language === 'en' ? 'Remove design' : 'Hapus desain'}
+                              className={`w-6 h-6 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
+                                isLight
+                                  ? 'bg-white border-slate-200 text-slate-500 hover:text-red-500 hover:border-red-300'
+                                  : 'bg-white/5 border-white/10 text-zinc-400 hover:text-red-400 hover:border-red-500/40'
+                              }`}
+                            >
+                              <X size={12} />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Main Content State */}
+                      {isAreaGenerating ? (
+                        <div className="py-8 flex flex-col items-center justify-center text-center">
+                          <Loader2 className="w-7 h-7 animate-spin text-primary mb-2" />
+                          <p className={`text-xs font-semibold ${isLight ? 'text-slate-800' : 'text-white'}`}>
+                            {language === 'en' ? 'AI is creating artwork...' : 'AI membuat artwork...'}
+                          </p>
+                        </div>
+                      ) : previewDesign ? (
+                        <div className="space-y-2.5">
+                          {/* Preview Image Box */}
+                          <div className={`relative aspect-square ${printAreas.length > 1 ? 'max-h-[165px]' : 'max-h-[230px]'} mx-auto rounded-xl border overflow-hidden flex items-center justify-center ${
+                            isLight ? 'bg-white border-slate-200' : 'bg-black/40 border-white/10'
+                          }`}>
+                            <img
+                              src={previewDesign.imageUrl}
+                              alt={`Area ${areaIdx + 1} Design`}
+                              className="w-full h-full object-contain p-2"
+                            />
+                            <span className="absolute top-2 left-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500 text-white shadow">
+                              <Check size={9} />
+                              {previewDesign.type === 'ai_generated'
+                                ? 'AI'
+                                : (language === 'en' ? 'Attached' : 'Terpasang')}
+                            </span>
+                          </div>
+
+                          {/* Plastisol validation message if present */}
+                          {!isFullColorSablon && previewDesign.validationMessage && (
+                            <div className={`p-2 rounded-xl text-[10px] border ${
+                              previewDesign.isValid
+                                ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20'
+                                : 'bg-amber-500/10 text-amber-500 border-amber-500/20'
+                            }`}>
+                              {td(previewDesign.validationMessage)}
+                            </div>
+                          )}
+
+                          {/* AI Edit Prompt + Enhance HD Controls */}
+                          {previewDesign.id && (
+                            <div
+                              onClick={(e) => e.stopPropagation()}
+                              className={`rounded-xl border p-2 space-y-2 ${
+                                isLight ? 'bg-white border-slate-200' : 'bg-black/30 border-white/10'
+                              }`}
+                            >
+                              <div className="flex gap-1.5">
+                                <input
+                                  type="text"
+                                  value={areaEditVal}
+                                  onChange={(e) => setAreaEditPrompts((prev) => ({ ...prev, [areaIdx]: e.target.value }))}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') handleEditDesign(areaIdx);
+                                  }}
+                                  placeholder={language === 'en' ? 'Edit prompt...' : 'Edit prompt...'}
+                                  disabled={editingAreaIdx !== null || enhancingAreaIdx !== null || editExhausted}
+                                  className={`flex-1 min-w-0 rounded-lg border px-2.5 py-1.5 text-[11px] focus:outline-none focus:border-primary transition-colors disabled:opacity-50 ${
+                                    isLight
+                                      ? 'bg-slate-50 border-slate-200 text-slate-900 placeholder:text-slate-400'
+                                      : 'bg-ink border-white/15 text-white placeholder:text-zinc-500'
+                                  }`}
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => handleEditDesign(areaIdx)}
+                                  disabled={editingAreaIdx !== null || enhancingAreaIdx !== null || !areaEditVal.trim() || editExhausted}
+                                  className="btn-gradient-primary px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed shrink-0 cursor-pointer"
+                                >
+                                  {isAreaEditing ? <Loader2 className="w-3 h-3 animate-spin" /> : <Zap size={12} />}
+                                  <span>Edit</span>
+                                </button>
+                              </div>
+
+                              <div className="flex items-center justify-between gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => handleEnhanceDesign(areaIdx)}
+                                  disabled={enhancingAreaIdx !== null || editingAreaIdx !== null || editExhausted}
+                                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-semibold transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${
+                                    isLight
+                                      ? 'bg-slate-50 border-slate-200 text-slate-700 hover:border-primary hover:text-primary'
+                                      : 'bg-white/5 border-white/10 text-zinc-200 hover:border-primary/50 hover:text-white'
+                                  }`}
+                                >
+                                  {isAreaEnhancing ? <Loader2 className="w-3 h-3 animate-spin" /> : <Wand2 size={11} className="text-primary" />}
+                                  <span>{isAreaEnhancing ? '...' : 'Enhance HD'}</span>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() => setActiveTab('mockup')}
+                                  className="inline-flex items-center gap-1 text-[10px] font-bold text-primary hover:underline cursor-pointer"
+                                >
+                                  <Image size={12} />
+                                  <span>Mockup 3D →</span>
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        /* Clean Empty State for this specific Area */
+                        <div className="py-6 px-2 text-center flex flex-col items-center justify-center">
+                          <div className="w-10 h-10 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary mb-2.5">
+                            <Sparkles size={18} />
+                          </div>
+                          <p className={`text-xs font-bold ${isLight ? 'text-slate-900' : 'text-white'}`}>
+                            {language === 'en' ? `Area ${areaIdx + 1} Empty` : `Area ${areaIdx + 1} Kosong`}
+                          </p>
+                          <p className={`text-[11px] mt-1 leading-snug ${isLight ? 'text-slate-500' : 'text-zinc-400'}`}>
+                            {printAreas.length > 1
+                              ? (language === 'en' ? 'Generate via AI chat or upload directly.' : 'Buat lewat AI chat atau upload di sini.')
+                              : (language === 'en' ? 'Discuss your idea on the left or upload image here.' : 'Diskusikan ide di kiri atau upload gambar di sini.')}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              aiUploadTargetRef.current = areaIdx;
+                              aiFileInputRef.current?.click();
+                            }}
+                            disabled={chatLoading}
+                            className="mt-3 btn-gradient-primary px-3 py-1.5 rounded-xl text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
+                          >
+                            <UploadCloud size={13} />
+                            <span>{language === 'en' ? 'Upload Image' : 'Upload Gambar'}</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Generated Variations Strip (when multiple AI results exist in this session) */}
+              {chatResults.length > 1 && (
+                <div className={`rounded-2xl border p-3 ${
+                  isLight ? 'bg-slate-50/70 border-slate-200' : 'bg-ink/60 border-white/10'
+                }`}>
+                  <p className={`text-[10px] font-bold tracking-wider uppercase mb-2 ${isLight ? 'text-slate-600' : 'text-zinc-400'}`}>
+                    {language === 'en'
+                      ? `Session Results (apply to Area ${selectedAreaIndex + 1})`
+                      : `Variasi AI Sesi Ini (terapkan ke Area ${selectedAreaIndex + 1})`}
+                  </p>
+                  <div className="flex gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                     {chatResults.map((r, i) => (
                       <button
                         key={r.id}
                         type="button"
                         onClick={() => handleSelectResult(r)}
-                        className={`relative aspect-square bg-black/40 border-2 rounded-xl overflow-hidden transition-all group cursor-pointer ${
-                          selectedResult?.id === r.id
-                            ? 'border-primary ring-2 ring-primary/40 scale-[1.02]'
-                            : 'border-white/10 hover:border-primary/50'
+                        className={`relative shrink-0 w-14 h-14 rounded-xl overflow-hidden border-2 transition-all cursor-pointer ${
+                          activePreviewDesign?.id === r.id
+                            ? 'border-primary ring-2 ring-primary/30'
+                            : isLight ? 'border-slate-200 hover:border-primary/50' : 'border-white/10 hover:border-primary/50'
                         }`}
                       >
-                        <img src={r.imageUrl} alt={`Hasil ${i + 1}`} className="w-full h-full object-cover" />
-                        <div className="absolute top-1.5 left-1.5 bg-black/70 text-white text-[9px] font-bold px-1.5 py-0.5 rounded">
-                          #{i + 1}
-                        </div>
-                        {selectedResult?.id === r.id && (
-                          <div className="absolute inset-0 bg-primary/20 backdrop-blur-[1px] flex items-center justify-center">
-                            <div className="bg-primary text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow-md flex items-center gap-1">
-                              <Check size={10} /> {language === 'en' ? 'Active' : 'Terpilih'}
-                            </div>
-                          </div>
-                        )}
+                        <img src={r.imageUrl} alt={`Variasi ${i + 1}`} className="w-full h-full object-cover" />
                       </button>
                     ))}
                   </div>
-
-                  {/* Prompt Edit */}
-                  {selectedResult && (selectedResult.type === 'ai_generated' || selectedResult.type === 'uploaded') && (
-                    <div className="mt-4 bg-black/30 border border-white/10 rounded-xl p-3">
-                      <p className="text-zinc-300 text-[10px] font-bold tracking-[1px] uppercase mb-1.5">
-                        {language === 'en' ? 'Edit Selected Design with Prompt' : 'Edit Desain Terpilih dengan Prompt'}
-                      </p>
-                      <div className="flex gap-2">
-                        <input
-                          type="text"
-                          value={editPrompt}
-                          onChange={(e) => setEditPrompt(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') handleEditDesign();
-                          }}
-                          placeholder={
-                            language === 'en'
-                              ? 'Example: change colors to neon, make vintage style...'
-                              : 'Contoh: ubah warna jadi neon, buat style vintage...'
-                          }
-                          disabled={editing || editExhausted}
-                          className="flex-1 bg-ink border border-white/15 rounded-xl px-3 py-2 text-xs text-white placeholder:text-zinc-600 focus:outline-none focus:border-primary transition-colors disabled:opacity-50"
-                        />
-                        <button
-                          type="button"
-                          onClick={handleEditDesign}
-                          disabled={editing || !editPrompt.trim() || editExhausted}
-                          className="btn-gradient-primary px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed shrink-0 cursor-pointer"
-                        >
-                          {editing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Zap size={14} />}
-                          {editing ? (language === 'en' ? 'Editing...' : 'Mengedit...') : (language === 'en' ? 'Edit' : 'Edit')}
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Quick jump to Mockup 3D button */}
-                  <div className="mt-4 pt-3 border-t border-white/10 flex items-center justify-between">
-                    <span className="text-[11px] text-zinc-400">
-                      {language === 'en' ? 'Want to inspect on 3D t-shirt?' : 'Ingin melihat hasilnya di kaos 3D?'}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab('mockup')}
-                      className="btn-glass px-3.5 py-1.5 rounded-xl text-xs font-bold text-primary hover:text-white flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <Image size={13} /> {language === 'en' ? 'View 3D Mockup' : 'Lihat di Mockup 3D'} →
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                /* Empty Results Placeholder */
-                <div className="bg-ink/50 border border-dashed border-white/15 rounded-2xl p-8 text-center flex flex-col items-center justify-center">
-                  <div className="w-14 h-14 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary mb-3">
-                    <Sparkles size={26} />
-                  </div>
-                  <h4 className="font-heading text-white text-base font-bold">
-                    {language === 'en' ? 'Ready to Generate Artwork' : 'Siap Membuat Desain'}
-                  </h4>
-                  <p className="text-zinc-400 text-xs mt-1.5 max-w-xs">
-                    {language === 'en'
-                      ? 'Send a prompt or idea in the chat panel. Once ready, click Generate and results will appear here.'
-                      : 'Ketik konsep atau ide kaos di panel chat sebelah kiri. AI akan merancang konsep siap render untuk Anda.'}
-                  </p>
                 </div>
               )}
 
-              {/* Design History on AI Tab */}
+              {/* Compact Recent Designs without scrollbar */}
               {historyDesigns.length > 0 && (
-                <div className="bg-ink/60 border border-white/10 rounded-2xl p-4">
-                  <div className="flex items-center gap-2 mb-2.5">
-                    <Clock className="w-3.5 h-3.5 text-zinc-400" />
-                    <label className="text-zinc-300 text-[11px] font-bold tracking-[1px] uppercase">
-                      {language === 'en' ? 'Recent Designs' : 'Desain Terakhir'}
-                    </label>
+                <div className={`rounded-2xl border p-3.5 ${
+                  isLight ? 'bg-slate-50/70 border-slate-200' : 'bg-ink/60 border-white/10'
+                }`}>
+                  <div className="flex items-center justify-between mb-2.5">
+                    <div className="flex items-center gap-1.5">
+                      <Clock className={`w-3.5 h-3.5 ${isLight ? 'text-slate-500' : 'text-zinc-400'}`} />
+                      <span className={`text-[11px] font-bold tracking-wider uppercase ${isLight ? 'text-slate-700' : 'text-zinc-300'}`}>
+                        {language === 'en' ? 'Recent Designs' : 'Desain Terakhir'}
+                      </span>
+                    </div>
+                    <span className={`text-[10px] ${isLight ? 'text-slate-400' : 'text-zinc-500'}`}>
+                      {language === 'en' ? 'Tap to apply' : 'Klik untuk pakai'}
+                    </span>
                   </div>
-                  <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-thin">
+                  <div className="flex gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                     {historyDesigns.slice(0, 12).map((d) => (
                       <button
                         key={d.id}
                         type="button"
                         onClick={() => handleSelectHistory(d)}
-                        className="relative shrink-0 w-20 h-20 rounded-xl overflow-hidden border border-white/10 hover:border-primary/60 hover:ring-2 hover:ring-primary/20 transition-all group bg-black/40 cursor-pointer"
+                        className={`relative shrink-0 w-16 h-16 rounded-xl overflow-hidden border transition-all group cursor-pointer ${
+                          activePreviewDesign?.id === d.id
+                            ? 'border-primary ring-2 ring-primary/30'
+                            : isLight
+                            ? 'bg-white border-slate-200 hover:border-primary/60'
+                            : 'bg-black/40 border-white/10 hover:border-primary/60'
+                        }`}
                         title={d.prompt || 'Desain'}
                       >
                         <img src={d.imageUrl} alt="History" className="w-full h-full object-cover" />
@@ -1255,7 +1551,10 @@ export default function Step4Design() {
         <Step4MockupTab
           printAreas={printAreas}
           shirtColor={shirtColor}
-          setShirtColor={setShirtColor}
+          shirtColorName={config?.color}
+          shirtModelName={config?.shirtModel}
+          sablonType={config?.sablonType}
+          isLongSleeve={isLongSleeve}
         />
       )}
 
@@ -1320,11 +1619,15 @@ export default function Step4Design() {
       )}
 
       {/* Navigation */}
-      <div className="flex items-center gap-2.5 sm:gap-4 mt-8 pt-5 sm:pt-6 border-t border-white/10">
+      <div className={`flex items-center gap-2.5 sm:gap-4 mt-8 pt-5 sm:pt-6 border-t ${isLight ? 'border-slate-200' : 'border-white/10'}`}>
         <button
           type="button"
-          onClick={prevStep}
-          className="btn-glass flex items-center justify-center gap-1.5 py-3 px-4 sm:px-6 min-h-[44px] rounded-xl sm:rounded-2xl text-xs uppercase tracking-wider font-semibold text-gray-300 hover:text-white shrink-0 cursor-pointer"
+          onClick={handlePrev}
+          className={`flex items-center justify-center gap-1.5 py-3 px-4 sm:px-6 min-h-[44px] rounded-xl sm:rounded-2xl text-xs uppercase tracking-wider font-semibold shrink-0 cursor-pointer transition-colors ${
+            isLight
+              ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200'
+              : 'btn-glass text-gray-300 hover:text-white'
+          }`}
         >
           <Icon name="arrow-left" size={16} /> <span>{language === 'en' ? 'Back' : 'Kembali'}</span>
         </button>
@@ -1341,7 +1644,7 @@ export default function Step4Design() {
             </>
           ) : (
             <>
-              <span>{language === 'en' ? 'Continue' : 'Lanjut'}</span>
+              <span>{nextButtonLabel}</span>
               <Icon name="arrow-right" size={16} className="shrink-0" />
             </>
           )}

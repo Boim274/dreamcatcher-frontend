@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { Upload, X, Loader2 } from 'lucide-react';
 import heic2any from 'heic2any';
 
-export default function DesignUpload({ onUploadDesign, currentDesign, isLoading = false }) {
+export default function DesignUpload({ onUploadDesign, currentDesign, isLoading = false, onImageError }) {
   const [dragActive, setDragActive] = useState(false);
   const [previewUrl, setPreviewUrl] = useState(null);
   const [convertingHeic, setConvertingHeic] = useState(false);
@@ -132,6 +132,11 @@ export default function DesignUpload({ onUploadDesign, currentDesign, isLoading 
           <img
             src={currentDesign || previewUrl}
             alt="Uploaded design"
+            onError={() => {
+              if (previewUrl) URL.revokeObjectURL(previewUrl);
+              setPreviewUrl(null);
+              onImageError?.();
+            }}
             className="w-full max-h-64 object-contain rounded-lg"
           />
           {isBusy ? (

@@ -6,6 +6,13 @@ import { formatRupiah } from '../../utils/formatRupiah';
 import { getImageUrl } from '../../utils/getImageUrl';
 import { getCleanConfigItems, SPEC_ICON_MAP, COLOR_SWATCH_MAP } from '../../utils/orderReceiptHelper';
 import { Sparkles, ShieldCheck, Calculator } from 'lucide-react';
+import BannerLiveMockup from '../../components/order/BannerLiveMockup';
+import BannerOrderSummary from '../../components/order/BannerOrderSummary';
+import {
+  BANNER_PRICE_PER_SQM,
+  formatBannerArea,
+  getBannerPricingSummary,
+} from '../../utils/bannerPricing';
 
 export default function Step5PricePreview() {
   const { td, language } = useLanguageStore();
@@ -15,6 +22,8 @@ export default function Step5PricePreview() {
   const {
     selectedService,
     config,
+    bannerConfig,
+    bannerDesign,
     printAreas,
     getTotalQuantity,
     getPriceBreakdown,
@@ -28,6 +37,169 @@ export default function Step5PricePreview() {
 
   if (!selectedService) return null;
 
+  const isBanner = (selectedService.name || '').toLowerCase().includes('banner');
+  const options = selectedService.options_config || {};
+
+  if (isBanner) {
+    const bannerRate = Number(options.price_per_sqm || selectedService.base_price) || BANNER_PRICE_PER_SQM;
+    const summary = getBannerPricingSummary(bannerConfig, bannerRate);
+    const shippingFee = getShippingCost();
+    const bannerTotal = summary.totalPrice + shippingFee;
+    const bannerDp = Math.round(bannerTotal * 0.5);
+    const areaText = formatBannerArea(summary.areaSqm, language);
+
+    return (
+      <div
+        className={`rounded-2xl sm:rounded-3xl border p-4 sm:p-8 backdrop-blur-xl shadow-2xl relative overflow-hidden transition-colors ${
+          isLight ? 'bg-white border-slate-200 shadow-slate-900/5 text-slate-800' : 'border-white/10 bg-white/[0.03] text-white'
+        }`}
+      >
+        <div className="absolute -top-24 -right-24 w-60 h-60 bg-primary/10 rounded-full blur-3xl pointer-events-none" />
+
+        {/* Step Header */}
+        <div
+          className={`flex flex-wrap items-center justify-between gap-2 mb-5 sm:mb-6 pb-3.5 sm:pb-4 border-b ${
+            isLight ? 'border-slate-100' : 'border-white/10'
+          }`}
+        >
+          <div>
+            <span className="text-[10px] font-bold tracking-[2px] uppercase text-primary bg-primary/10 px-2.5 py-1 rounded-full border border-primary/20">
+              {language === 'en' ? 'Step 4 of 5' : 'Langkah 4 dari 5'}
+            </span>
+            <h2
+              className={`font-heading text-lg sm:text-2xl tracking-[1.5px] mt-1.5 sm:mt-2 ${
+                isLight ? 'text-slate-900' : 'text-white'
+              }`}
+            >
+              {language === 'en' ? 'REVIEW & BANNER PRICE ESTIMATE' : 'REVIEW & ESTIMASI HARGA BANNER'}
+            </h2>
+          </div>
+          <div className="text-right">
+            <span className={`text-xs ${isLight ? 'text-slate-500' : 'text-gray-400'}`}>
+              {language === 'en' ? 'Total Order:' : 'Total Pesanan:'}
+            </span>
+            <p className="text-base font-bold text-primary font-mono">
+              {summary.quantity} {language === 'en' ? 'banner(s)' : 'banner'} ({areaText} m²)
+            </p>
+          </div>
+        </div>
+
+        {/* 2-Column Banner Review Grid */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 mb-6 items-start">
+          <div className="lg:col-span-6 space-y-5">
+            <BannerLiveMockup
+              lengthCm={summary.lengthCm}
+              widthCm={summary.widthCm}
+              orientation={summary.orientation}
+              imageUrl={bannerDesign?.imageUrl}
+              fileName={bannerDesign?.fileName}
+              isLight={isLight}
+              language={language}
+            />
+
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 rounded-2xl border border-emerald-500/20 bg-emerald-500/10 text-xs">
+              <div className="flex items-start gap-2.5">
+                <ShieldCheck size={17} className="shrink-0 mt-0.5 text-emerald-400" />
+                <div>
+                  <p className="font-bold text-emerald-400">
+                    {language === 'en' ? 'Flexi Banner Print Quality' : 'Jaminan Cetak Flexi Banner Berkualitas'}
+                  </p>
+                  <p className={`text-[11px] mt-0.5 ${isLight ? 'text-slate-600' : 'text-zinc-300'}`}>
+                    {language === 'en'
+                      ? 'High-resolution weatherproof outdoor/indoor ink with corner eyelets & clean hem.'
+                      : 'Tinta high-resolution tahan hujan & panas, sudah termasuk finishing mata ayam & lipat pinggir.'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setStep(4)}
+                className="text-primary text-[11px] font-bold hover:underline shrink-0 cursor-pointer"
+              >
+                {language === 'en' ? 'Edit Design →' : 'Ubah Desain →'}
+              </button>
+            </div>
+          </div>
+
+          <div className="lg:col-span-6 space-y-5">
+            <BannerOrderSummary
+              bannerConfig={bannerConfig}
+              pricePerSqm={bannerRate}
+              isLight={isLight}
+              language={language}
+            />
+
+            {/* DP Estimate Highlight Card */}
+            <div
+              className={`rounded-2xl border p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 ${
+                isLight ? 'bg-primary/5 border-primary/25 text-slate-800' : 'bg-primary/10 border-primary/30 text-white'
+              }`}
+            >
+              <div>
+                <span className="text-[10px] uppercase font-bold tracking-wider text-primary block">
+                  {language === 'en' ? 'Estimated Grand Total' : 'Estimasi Total Biaya'}
+                </span>
+                <span className="font-heading text-2xl tracking-wide text-primary">
+                  {formatRupiah(bannerTotal)}
+                </span>
+              </div>
+              <div className="text-right px-3.5 py-2.5 rounded-xl bg-primary/15 border border-primary/30">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-primary block">
+                  {language === 'en' ? 'Minimum DP (50%):' : 'DP Minimum (50%):'}
+                </span>
+                <span className="font-mono font-bold text-base text-primary">
+                  {formatRupiah(bannerDp)}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setStep(2)}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
+                  isLight
+                    ? 'bg-white border-slate-200 text-slate-700 hover:border-primary/40 hover:text-primary'
+                    : 'bg-white/5 border-white/10 text-gray-300 hover:border-primary/40 hover:text-primary'
+                }`}
+              >
+                <Icon name="edit-2" size={12} />
+                <span>{language === 'en' ? 'Edit Size / Quantity' : 'Ubah Ukuran / Jumlah'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Navigation Buttons */}
+        <div
+          className={`flex items-center gap-2.5 sm:gap-4 mt-8 pt-5 sm:pt-6 border-t ${
+            isLight ? 'border-slate-200' : 'border-white/10'
+          }`}
+        >
+          <button
+            type="button"
+            onClick={prevStep}
+            className={`flex items-center justify-center gap-1.5 py-3 px-4 sm:px-6 min-h-[44px] rounded-xl sm:rounded-2xl text-xs uppercase tracking-wider font-semibold shrink-0 cursor-pointer border transition-colors ${
+              isLight
+                ? 'bg-slate-100 border-slate-200 text-slate-600 hover:bg-slate-200 hover:text-slate-900'
+                : 'btn-glass text-gray-300 hover:text-white border-white/10'
+            }`}
+          >
+            <Icon name="arrow-left" size={16} /> <span>{language === 'en' ? 'Back' : 'Kembali'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={nextStep}
+            className="btn-gradient-primary flex-1 flex items-center justify-center gap-2 py-3 px-4 sm:px-6 min-h-[44px] rounded-xl sm:rounded-2xl text-xs uppercase tracking-wider font-bold shadow-lg shadow-primary/25 cursor-pointer text-center"
+          >
+            <span>{language === 'en' ? 'Continue to Checkout' : 'Lanjut ke Checkout'}</span>
+            <Icon name="arrow-right" size={16} className="shrink-0" />
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   const totalQty = getTotalQuantity();
   const breakdown = getPriceBreakdown();
   const subtotal = getSubtotal();
@@ -37,7 +209,6 @@ export default function Step5PricePreview() {
   const total = subtotal + totalAreaSurcharge + shipping;
   const dp = Math.round(total * 0.5);
 
-  const options = selectedService.options_config || {};
   const printPositions = options.print_positions || [];
   const printSizes = options.print_sizes || [];
   const getPositionLabel = (value) => printPositions.find((p) => p.value === value)?.label || value;

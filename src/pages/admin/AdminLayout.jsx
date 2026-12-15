@@ -115,6 +115,15 @@ export default function AdminLayout() {
   const [cancelRequests, setCancelRequests] = useState(0);
   const [pendingPayments, setPendingPayments] = useState(0);
   const [unifiedNotifs, setUnifiedNotifs] = useState([]);
+  const [seenNotifIds, setSeenNotifIds] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('dreamcatcher_admin_seen_notifs_v1') || '[]');
+    } catch {
+      return [];
+    }
+  });
+  const viewedAdminNotifIdsRef = useRef(new Set());
+  const prevShowNotifsRef = useRef(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     return localStorage.getItem('admin_sidebar_collapsed') === 'true';
   });
@@ -167,7 +176,7 @@ export default function AdminLayout() {
         message: `${o.customer_name} membuat pesanan baru`,
         detail: formatRupiah(o.total_price),
         createdAt: o.created_at,
-        link: `/admin/pesanan/${o.id}`,
+        link: '/admin/pesanan',
         badge: 'Pesanan Baru',
         badgeColor: 'bg-primary/20 text-primary border-primary/30',
         icon: ShoppingBag,
@@ -183,7 +192,7 @@ export default function AdminLayout() {
         message: `${o.customer_name} meminta pembatalan pesanan`,
         detail: 'Menunggu konfirmasi admin',
         createdAt: o.created_at,
-        link: `/admin/pesanan/${o.id}`,
+        link: '/admin/pesanan',
         badge: 'Batal',
         badgeColor: 'bg-danger/20 text-danger border-danger/30',
         icon: Ban,
@@ -199,7 +208,7 @@ export default function AdminLayout() {
         message: `${p.order?.customer_name || 'Customer'} mengunggah bukti bayar`,
         detail: formatRupiah(p.amount),
         createdAt: p.created_at,
-        link: p.order?.id ? `/admin/pesanan/${p.order.id}` : `/admin/pembayaran`,
+        link: '/admin/pembayaran',
         badge: 'Bukti Bayar',
         badgeColor: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30',
         icon: CreditCard,
@@ -262,10 +271,38 @@ export default function AdminLayout() {
   const sidebarWidth = sidebarCollapsed ? 'w-[72px]' : 'w-64';
   const mainMargin = sidebarCollapsed ? 'lg:ml-[72px]' : 'lg:ml-64';
 
-  const totalNotifs = pendingOrders + cancelRequests + pendingPayments;
+  const markAdminNotifsSeen = useCallback((ids) => {
+    if (!Array.isArray(ids) || ids.length === 0) return;
+    setSeenNotifIds((prev) => {
+      const merged = Array.from(new Set([...prev, ...ids]));
+      localStorage.setItem('dreamcatcher_admin_seen_notifs_v1', JSON.stringify(merged));
+      return merged;
+    });
+  }, []);
+
+  const visibleNotifs = unifiedNotifs.filter((item) => !seenNotifIds.includes(item.id));
+  const visibleOrdersCount = visibleNotifs.filter((item) => item.category === 'orders').length;
+  const visiblePaymentsCount = visibleNotifs.filter((item) => item.category === 'payments').length;
+  const totalNotifs = visibleNotifs.length;
   const filteredNotifs = notifFilter === 'all'
-    ? unifiedNotifs
-    : unifiedNotifs.filter((item) => item.category === notifFilter);
+    ? visibleNotifs
+    : visibleNotifs.filter((item) => item.category === notifFilter);
+
+  useEffect(() => {
+    if (showNotifs) {
+      filteredNotifs.forEach((item) => viewedAdminNotifIdsRef.current.add(item.id));
+    }
+  }, [showNotifs, filteredNotifs]);
+
+  useEffect(() => {
+    if (prevShowNotifsRef.current && !showNotifs) {
+      if (viewedAdminNotifIdsRef.current.size > 0) {
+        markAdminNotifsSeen(Array.from(viewedAdminNotifIdsRef.current));
+      }
+      viewedAdminNotifIdsRef.current.clear();
+    }
+    prevShowNotifsRef.current = showNotifs;
+  }, [showNotifs, markAdminNotifsSeen]);
 
   if (!isAuthenticated || user?.role !== 'admin') return null;
 
@@ -466,16 +503,28 @@ export default function AdminLayout() {
                           </span>
                         )}
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setShowNotifs(false)}
-                        className={`sm:hidden p-1 rounded-lg transition-colors cursor-pointer ${
-                          theme === 'light' ? 'text-slate-500 hover:text-slate-900 hover:bg-slate-200' : 'text-zinc-400 hover:text-white hover:bg-white/10'
-                        }`}
-                        title="Tutup Notifikasi"
-                      >
-                        <X size={17} />
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        {visibleNotifs.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => markAdminNotifsSeen(visibleNotifs.map((n) => n.id))}
+                            className="px-2 py-1 rounded-lg text-[11px] font-bold text-primary hover:bg-primary/10 transition-colors cursor-pointer"
+                            title="Bersihkan semua notifikasi"
+                          >
+                            Bersihkan
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setShowNotifs(false)}
+                          className={`sm:hidden p-1 rounded-lg transition-colors cursor-pointer ${
+                            theme === 'light' ? 'text-slate-500 hover:text-slate-900 hover:bg-slate-200' : 'text-zinc-400 hover:text-white hover:bg-white/10'
+                          }`}
+                          title="Tutup Notifikasi"
+                        >
+                          <X size={17} />
+                        </button>
+                      </div>
                     </div>
 
                     {/* Filter Tabs */}
@@ -500,7 +549,7 @@ export default function AdminLayout() {
                             : theme === 'light' ? 'text-slate-600 hover:text-slate-900' : 'text-zinc-400 hover:text-white'
                         }`}
                       >
-                        Pesanan ({pendingOrders + cancelRequests})
+                        Pesanan ({visibleOrdersCount})
                       </button>
                       <button
                         onClick={() => setNotifFilter('payments')}
@@ -510,7 +559,7 @@ export default function AdminLayout() {
                             : theme === 'light' ? 'text-slate-600 hover:text-slate-900' : 'text-zinc-400 hover:text-white'
                         }`}
                       >
-                        Bayar ({pendingPayments})
+                        Bayar ({visiblePaymentsCount})
                       </button>
                     </div>
                   </div>
@@ -524,7 +573,10 @@ export default function AdminLayout() {
                           <Link
                             key={item.id}
                             to={item.link}
-                            onClick={() => setShowNotifs(false)}
+                            onClick={() => {
+                              markAdminNotifsSeen([item.id]);
+                              setShowNotifs(false);
+                            }}
                             className={`flex items-start gap-3 p-3.5 transition-colors no-underline group ${
                               theme === 'light' ? 'hover:bg-slate-50' : 'hover:bg-white/[0.04]'
                             }`}

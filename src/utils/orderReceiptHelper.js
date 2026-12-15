@@ -139,6 +139,7 @@ export function generateReceiptPlainText({
   configSummary = '',
   printAreas = [],
   breakdown = [],
+  productGroups = null,
   subtotal = 0,
   shipping = 0,
   areaSurcharge = 0,
@@ -170,33 +171,44 @@ export function generateReceiptPlainText({
   }
 
   lines.push('-----------------------------------------');
-  lines.push(`LAYANAN    : ${serviceName}`);
-  if (configSummary) {
-    lines.push(`SPESIFIKASI: ${configSummary}`);
-  }
-
-  if (printAreas && printAreas.length > 0) {
-    printAreas.forEach((area, i) => {
-      lines.push(`Area ${i + 1}     : ${area.position || area.print_area || 'Standar'} (${area.printSize || area.print_size || '-'})`);
+  if (productGroups && productGroups.length > 1) {
+    lines.push(`PAKET PESANAN (${productGroups.length} PRODUK):`);
+    productGroups.forEach((grp, gIdx) => {
+      lines.push(`[${gIdx + 1}] ${grp.title}`);
+      grp.rows.forEach((r) => {
+        lines.push(`  ${pad(r.label || r.size, 14)} ${pad(`${r.qty} ${grp.unitLabel}`, 8)} ${padNum(r.subtotal, 13)}`);
+      });
+      lines.push(`  Subtotal #${gIdx + 1}: ${padNum(grp.groupSubtotal, 22)}`);
     });
-  }
+  } else {
+    lines.push(`LAYANAN    : ${serviceName}`);
+    if (configSummary) {
+      lines.push(`SPESIFIKASI: ${configSummary}`);
+    }
 
-  lines.push('-----------------------------------------');
-  lines.push('UKURAN      QTY       HARGA          TOTAL');
-  lines.push('-----------------------------------------');
+    if (printAreas && printAreas.length > 0) {
+      printAreas.forEach((area, i) => {
+        lines.push(`Area ${i + 1}     : ${area.position || area.print_area || 'Standar'} (${area.printSize || area.print_size || '-'})`);
+      });
+    }
 
-  if (breakdown && breakdown.length > 0) {
-    breakdown.forEach((item) => {
-      const sizeLabel = pad(item.size || item.variant_label || 'All', 8);
-      const qtyLabel = pad(`${item.qty || item.quantity || 1} pcs`, 8);
-      const priceLabel = padNum(item.unitPrice || item.unit_price || 0, 11);
-      const subtotalLabel = padNum(item.subtotal || 0, 12);
-      lines.push(`${sizeLabel} ${qtyLabel} ${priceLabel} ${subtotalLabel}`);
-    });
-  }
+    lines.push('-----------------------------------------');
+    lines.push('UKURAN      QTY       HARGA          TOTAL');
+    lines.push('-----------------------------------------');
 
-  if (areaSurcharge > 0) {
-    lines.push(`Surcharge Area Tambahan : ${padNum(areaSurcharge, 14)}`);
+    if (breakdown && breakdown.length > 0) {
+      breakdown.forEach((item) => {
+        const sizeLabel = pad(item.size || item.variant_label || 'All', 8);
+        const qtyLabel = pad(`${item.qty || item.quantity || 1} pcs`, 8);
+        const priceLabel = padNum(item.unitPrice || item.unit_price || 0, 11);
+        const subtotalLabel = padNum(item.subtotal || 0, 12);
+        lines.push(`${sizeLabel} ${qtyLabel} ${priceLabel} ${subtotalLabel}`);
+      });
+    }
+
+    if (areaSurcharge > 0) {
+      lines.push(`Surcharge Area Tambahan : ${padNum(areaSurcharge, 14)}`);
+    }
   }
 
   lines.push('-----------------------------------------');
@@ -221,6 +233,164 @@ export function generateReceiptPlainText({
   lines.push('=========================================');
 
   return lines.join('\n');
+}
+
+function extractItemMaterial(item, orderNotes = '') {
+  const sources = [item?.variant_label || '', orderNotes || ''];
+  for (const src of sources) {
+    const bahanMatch = src.match(/Bahan:\s*([^·,\n|]+)/i);
+    if (bahanMatch) return bahanMatch[1].trim();
+    const combedMatch = src.match(/(Cotton Combed\s*\d*s)/i);
+    if (combedMatch) return combedMatch[1].trim();
+  }
+  return '';
+}
+
+function getSleeveLabel(shirtModel = '') {
+  const lower = shirtModel.toLowerCase();
+  if (lower.includes('panjang')) return 'Panjang';
+  if (lower.includes('pendek')) return 'Pendek';
+  return '';
+}
+
+/**
+ * Group OrderItem rows into distinct product groups for multi-product Receipts & Kwitansi.
+ * Prevents merging two separate cart orders with identical config while keeping multi-area
+ * surcharge rows of the same shirt consolidated accurately.
+ */
+export function groupOrderItems(items = [], orderNotes = '') {
+  if (!items || !items.length) return [];
+
+  const groups = [];
+  const activeGroupByKey = new Map();
+
+  items.forEach((item) => {
+    const serviceName = item.service?.name || item.product?.name || item.product_name || 'Sablon Kaos';
+    const shirtModel = item.shirt_model || '';
+    const color = item.selected_color || '';
+    const sablonType = item.sablon_type || '';
+    const material = extractItemMaterial(item, orderNotes);
+    const isBanner =
+      serviceName.toLowerCase().includes('banner') ||
+      (sablonType || '').toLowerCase().includes('banner');
+
+    const baseKey = isBanner
+      ? `banner|${item.service_id || ''}|${item.size || ''}|${item.print_area || ''}|${item.print_size || ''}|${item.design_id || ''}`
+      : `${item.service_id || ''}|${item.product_id || ''}|${shirtModel}|${color}|${sablonType}|${material}|${serviceName}`;
+
+    const sizeKey = item.size || item.variant_label || 'Standar';
+    const sizeAreaToken = `${sizeKey}|${item.print_area || ''}|${item.print_size || ''}`;
+
+    let grp = activeGroupByKey.get(baseKey);
+    if (!grp || grp.seenSizeAreas.has(sizeAreaToken)) {
+      grp = {
+        serviceName,
+        shirtModel,
+        color,
+        sablonType,
+        material,
+        isBanner,
+        isCatalogProduct: !item.service_id && Boolean(item.product_id),
+        unitLabel: isBanner ? 'banner' : 'pcs',
+        printAreas: new Map(),
+        sizes: new Map(),
+        seenSizeAreas: new Set(),
+      };
+      groups.push(grp);
+      activeGroupByKey.set(baseKey, grp);
+    }
+
+    grp.seenSizeAreas.add(sizeAreaToken);
+
+    if (item.print_area || item.print_size) {
+      const areaKey = `${item.print_area || ''}|${item.print_size || ''}`;
+      if (!grp.printAreas.has(areaKey)) {
+        grp.printAreas.set(areaKey, {
+          position: item.print_area || '-',
+          printSize: item.print_size || '-',
+        });
+      }
+    }
+
+    const qty = Number(item.quantity || 0);
+    const sub = Number(item.subtotal || Number(item.unit_price || 0) * qty);
+
+    if (!grp.sizes.has(sizeKey)) {
+      grp.sizes.set(sizeKey, {
+        size: sizeKey,
+        qty,
+        subtotal: sub,
+        printArea: item.print_area,
+        printSize: item.print_size,
+      });
+    } else {
+      const existing = grp.sizes.get(sizeKey);
+      existing.qty = Math.max(existing.qty, qty);
+      existing.subtotal += sub;
+    }
+  });
+
+  return groups.map((grp) => {
+    const sleeveShort = getSleeveLabel(grp.shirtModel);
+    const areaCount = grp.printAreas.size;
+    const isKaos =
+      !grp.isBanner &&
+      !grp.isCatalogProduct &&
+      (grp.serviceName.toLowerCase().includes('kaos') || Boolean(grp.shirtModel) || Boolean(grp.sablonType));
+
+    let title = grp.serviceName;
+    if (grp.isBanner) {
+      title = `Printing Banner · ${grp.color || 'Flexi Banner'}`;
+    } else if (isKaos) {
+      const matPart = grp.material || 'Cotton Combed';
+      const parts = [`Kaos ${matPart}`];
+      if (sleeveShort) parts.push(sleeveShort);
+      if (grp.color) parts.push(grp.color.toUpperCase());
+      const baseTitle = parts.join(' . ');
+      const sablonPart = grp.sablonType
+        ? ` + Sablon ${grp.sablonType}${areaCount > 0 ? ` (${areaCount} Sisi)` : ''}`
+        : '';
+      title = `${baseTitle}${sablonPart}`;
+    } else if (grp.isCatalogProduct && grp.color) {
+      title = `${grp.serviceName} (${grp.color})`;
+    }
+
+    const rows = Array.from(grp.sizes.values()).map((r) => {
+      let label = `Size ${r.size}`;
+      if (grp.isBanner) {
+        label = `${r.printSize || r.size}${r.printArea ? ` · ${r.printArea}` : ''}`;
+      } else if (sleeveShort) {
+        label = `Size ${r.size} ( ${sleeveShort} )`;
+      }
+      return {
+        size: r.size,
+        label,
+        qty: r.qty,
+        unitPrice: r.qty > 0 ? Math.round(r.subtotal / r.qty) : 0,
+        subtotal: r.subtotal,
+        printArea: r.printArea,
+        printSize: r.printSize,
+      };
+    });
+
+    const groupQty = rows.reduce((sum, r) => sum + r.qty, 0);
+    const groupSubtotal = rows.reduce((sum, r) => sum + r.subtotal, 0);
+
+    return {
+      title,
+      serviceName: grp.serviceName,
+      shirtModel: grp.shirtModel,
+      color: grp.color,
+      sablonType: grp.sablonType,
+      material: grp.material,
+      isBanner: grp.isBanner,
+      unitLabel: grp.unitLabel,
+      printAreas: Array.from(grp.printAreas.values()),
+      rows,
+      groupQty,
+      groupSubtotal,
+    };
+  });
 }
 
 /**

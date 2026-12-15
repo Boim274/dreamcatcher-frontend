@@ -1002,6 +1002,20 @@ html.light [class*="bg-[#130d17]"],
 html.light [class*="bg-[#1e1423]"],
 html.light [class*="bg-[#25172d]"],
 html.light [class*="bg-[#190f22]"],
+html.light [class*="bg-[#180f1f]"],
+html.light [class*="bg-[#1f1328]"],
+html.light [class*="bg-[#18111d]"],
+html.light [class*="bg-[#191120]"],
+html.light [class*="bg-[#1a1222]"],
+html.light [class*="bg-[#1b1422]"],
+html.light [class*="bg-[#170f1d]"],
+html.light [class*="bg-[#150c1b]"],
+html.light [class*="bg-[#1f1628]"],
+html.light [class*="bg-[#221028]"],
+html.light [class*="bg-[#18121c]"],
+html.light [class*="bg-[#1c0f1c]"],
+html.light [class*="bg-[#1a1320]"],
+html.light [class*="bg-[#120a17]"],
 [data-theme="light"] [class*="bg-[#120c16]"],
 [data-theme="light"] [class*="bg-[#120b16]"],
 [data-theme="light"] [class*="bg-[#0f0a13]"],
@@ -1033,8 +1047,32 @@ html.light [class*="bg-[#190f22]"],
 [data-theme="light"] [class*="bg-[#221528]"],
 [data-theme="light"] [class*="bg-[#1e1423]"],
 [data-theme="light"] [class*="bg-[#25172d]"],
-[data-theme="light"] [class*="bg-[#190f22]"] {
+[data-theme="light"] [class*="bg-[#190f22]"],
+[data-theme="light"] [class*="bg-[#180f1f]"],
+[data-theme="light"] [class*="bg-[#1f1328]"],
+[data-theme="light"] [class*="bg-[#18111d]"],
+[data-theme="light"] [class*="bg-[#191120]"],
+[data-theme="light"] [class*="bg-[#1a1222]"],
+[data-theme="light"] [class*="bg-[#1b1422]"],
+[data-theme="light"] [class*="bg-[#170f1d]"],
+[data-theme="light"] [class*="bg-[#150c1b]"],
+[data-theme="light"] [class*="bg-[#1f1628]"],
+[data-theme="light"] [class*="bg-[#221028]"],
+[data-theme="light"] [class*="bg-[#18121c]"],
+[data-theme="light"] [class*="bg-[#1c0f1c]"],
+[data-theme="light"] [class*="bg-[#1a1320]"],
+[data-theme="light"] [class*="bg-[#120a17]"] {
   background-color: #ffffff !important;
+}
+
+html.light [class*="hover:bg-[#1f1328]"]:hover,
+[data-theme="light"] [class*="hover:bg-[#1f1328]"]:hover {
+  background-color: #fdf2f8 !important;
+}
+
+html.light .ring-\[\#120b16\],
+[data-theme="light"] .ring-\[\#120b16\] {
+  --tw-ring-color: #f8fafc !important;
 }
 
 /* Secondary Section backgrounds */
@@ -1378,6 +1416,18 @@ html.light .bg-blue-600,
 html.light .bg-blue-600 *,
 html.light .bg-purple-600,
 html.light .bg-purple-600 *,
+html.light [class*="bg-[#005baa]"],
+html.light [class*="bg-[#005baa]"] *,
+html.light [class*="bg-[#ff5c00]"],
+html.light [class*="bg-[#ff5c00]"] *,
+html.light [class*="bg-gradient-to-"].text-white,
+html.light [class*="bg-gradient-to-"].text-white *,
+html.light [style*="linear-gradient"].text-white,
+html.light [style*="linear-gradient"].text-white *,
+html.light .absolute[class*="bg-black/7"],
+html.light .absolute[class*="bg-black/7"] *,
+html.light .absolute[class*="bg-black/8"],
+html.light .absolute[class*="bg-black/8"] *,
 [data-theme="light"] .btn-gradient-primary,
 [data-theme="light"] .btn-gradient-primary *,
 [data-theme="light"] .btn-acid,
@@ -1401,8 +1451,50 @@ html.light .bg-purple-600 *,
 [data-theme="light"] .bg-blue-600,
 [data-theme="light"] .bg-blue-600 *,
 [data-theme="light"] .bg-purple-600,
-[data-theme="light"] .bg-purple-600 * {
+[data-theme="light"] .bg-purple-600 *,
+[data-theme="light"] [class*="bg-[#005baa]"],
+[data-theme="light"] [class*="bg-[#005baa]"] *,
+[data-theme="light"] [class*="bg-[#ff5c00]"],
+[data-theme="light"] [class*="bg-[#ff5c00]"] *,
+[data-theme="light"] [class*="bg-gradient-to-"].text-white,
+[data-theme="light"] [class*="bg-gradient-to-"].text-white *,
+[data-theme="light"] [style*="linear-gradient"].text-white,
+[data-theme="light"] [style*="linear-gradient"].text-white *,
+[data-theme="light"] .absolute[class*="bg-black/7"],
+[data-theme="light"] .absolute[class*="bg-black/7"] *,
+[data-theme="light"] .absolute[class*="bg-black/8"],
+[data-theme="light"] .absolute[class*="bg-black/8"] * {
   color: #ffffff !important;
+}
+
+/* High-Contrast Pastel Status Text on Light Cards */
+html.light .text-cyan-300,
+html.light .text-cyan-400,
+[data-theme="light"] .text-cyan-300,
+[data-theme="light"] .text-cyan-400 {
+  color: #0e7490 !important;
+}
+
+html.light .text-sky-300,
+html.light .text-sky-400,
+[data-theme="light"] .text-sky-300,
+[data-theme="light"] .text-sky-400 {
+  color: #0369a1 !important;
+}
+
+html.light .text-amber-300,
+[data-theme="light"] .text-amber-300 {
+  color: #b45309 !important;
+}
+
+html.light .text-yellow-300,
+[data-theme="light"] .text-yellow-300 {
+  color: #a16207 !important;
+}
+
+html.light .text-emerald-300,
+[data-theme="light"] .text-emerald-300 {
+  color: #047857 !important;
 }
 
 /* MARQUEE STRIP TEXT (Keep crisp white on bright magenta strip) */
@@ -1522,6 +1614,7 @@ html.light table thead tr,
 
 html.light table th,
 [data-theme="light"] table th {
+  background-color: #f1f5f9 !important;
   color: #0f172a !important;
   border-bottom: 1px solid #e2e8f0 !important;
 }
@@ -1530,6 +1623,11 @@ html.light table td,
 [data-theme="light"] table td {
   border-bottom: 1px solid #e2e8f0 !important;
   color: #1e293b !important;
+}
+
+html.light table td.sticky,
+[data-theme="light"] table td.sticky {
+  background-color: #ffffff !important;
 }
 
 html.light table tbody tr:hover,

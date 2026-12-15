@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { useOrderStore } from '../../store/orderStore';
+import { useCartStore } from '../../store/cartStore';
 import { useLanguageStore } from '../../store/languageStore';
 import { useThemeStore } from '../../store/themeStore';
 import { orderService } from '../../services/orderService';
@@ -14,14 +15,51 @@ import CustomerProfileModal from '../../components/common/CustomerProfileModal';
 import PhoneCountryInput from '../../components/common/PhoneCountryInput';
 import { getCleanConfigItems, formatConfigSummary, SPEC_ICON_MAP, COLOR_SWATCH_MAP } from '../../utils/orderReceiptHelper';
 import { getWhatsAppUrl } from '../../constants/whatsapp';
-import { ShoppingBag, Sparkles, Calculator, Lock, Pencil } from 'lucide-react';
+import { ShoppingBag, ShoppingCart, Sparkles, Calculator, Lock, Pencil } from 'lucide-react';
+import BannerLiveMockup from '../../components/order/BannerLiveMockup';
+import {
+  BANNER_MATERIAL,
+  BANNER_PRICE_PER_SQM,
+  formatBannerArea,
+  getBannerPricingSummary,
+} from '../../utils/bannerPricing';
 
 export default function Step6Checkout() {
   const navigate = useNavigate();
   const { t, td, language } = useLanguageStore();
   const orderStore = useOrderStore();
-  const { selectedService, config, sizeQuantities, design, printAreas, customerData, setCustomerData, getSizePrice, getSubtotal, getShippingCost, getTotalPrice, getDpAmount, getAreaSurcharge, prevStep, resetAll } = orderStore;
+  const {
+    selectedService,
+    config,
+    bannerConfig,
+    bannerDesign,
+    sizeQuantities,
+    design,
+    printAreas,
+    customerData,
+    setCustomerData,
+    getSizePrice,
+    getSubtotal,
+    getShippingCost,
+    getTotalPrice,
+    getDpAmount,
+    getAreaSurcharge,
+    prevStep,
+    resetAll,
+  } = orderStore;
+
+  const isBanner = (selectedService?.name || '').toLowerCase().includes('banner');
+  const bannerOptions = selectedService?.options_config || {};
+  const bannerRatePerSqm = Number(bannerOptions.price_per_sqm || selectedService?.base_price) || BANNER_PRICE_PER_SQM;
+  const bannerSummary = isBanner ? getBannerPricingSummary(bannerConfig, bannerRatePerSqm) : null;
+  const bannerAreaText = isBanner ? formatBannerArea(bannerSummary.areaSqm, language) : '';
+  const bannerOrientationLabel = isBanner
+    ? (bannerSummary.orientation === 'portrait'
+      ? (language === 'en' ? 'Vertical' : 'Lurus ke Bawah')
+      : (language === 'en' ? 'Horizontal' : 'Lurus ke Samping'))
+    : '';
   const { user, isAuthenticated } = useAuthStore();
+  const { addCustomOrder } = useCartStore();
   const toast = useToast();
   const [submitting, setSubmitting] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
@@ -101,6 +139,184 @@ export default function Step6Checkout() {
     return true;
   };
 
+  const buildOrderPayload = () => {
+    const configSummary = isBanner
+      ? `Layanan: Printing Banner | Orientasi: ${bannerOrientationLabel} | Bahan: ${BANNER_MATERIAL} | Ukuran: ${bannerSummary.lengthCm} × ${bannerSummary.widthCm} cm | Luas: ${bannerAreaText} m² | Harga/m²: ${formatRupiah(bannerSummary.pricePerSqm)} | Jumlah: ${bannerSummary.quantity} banner`
+      : formatConfigSummary(config, language, td);
+
+    const items = [];
+    const itemProductName = config.shirtModel
+      ? `${selectedService.name} (${config.shirtModel})`
+      : selectedService.name;
+
+    const normalizeDesignType = (t) => (t === 'ai_generated' ? 'ai_generated' : 'uploaded');
+
+    if (isBanner) {
+      if (!bannerDesign?.id || !bannerDesign?.imageUrl) {
+        toast.error(
+          language === 'en'
+            ? 'Banner design is incomplete. Please return to Step 4 to upload a design.'
+            : 'Desain banner belum lengkap. Silakan kembali ke Langkah 4 untuk upload desain.'
+        );
+        return null;
+      }
+      items.push({
+        service_id: selectedService.id,
+        product_id: null,
+        product_name: 'Printing Banner',
+        shirt_model: null,
+        variant_label: `${BANNER_MATERIAL} (${bannerOrientationLabel}) · ${bannerSummary.lengthCm} × ${bannerSummary.widthCm} cm (${bannerAreaText} m²)`,
+        size: `${bannerSummary.lengthCm}x${bannerSummary.widthCm}cm`.slice(0, 50),
+        quantity: bannerSummary.quantity,
+        unit_price: Math.round(bannerSummary.unitPrice * 100) / 100,
+        selected_color: BANNER_MATERIAL,
+        sablon_type: 'Printing Banner',
+        print_area: bannerOrientationLabel,
+        print_size: `${bannerSummary.lengthCm}x${bannerSummary.widthCm} (${bannerAreaText} m²)`.slice(0, 50),
+        design_type: 'uploaded',
+        design_id: bannerDesign.id,
+        design_notes: `Orientasi: ${bannerOrientationLabel} | Bahan: ${BANNER_MATERIAL} | Ukuran: ${bannerSummary.lengthCm} × ${bannerSummary.widthCm} cm | Luas: ${bannerAreaText} m² | Tarif: ${formatRupiah(bannerSummary.pricePerSqm)}/m²`,
+      });
+    } else if (breakdown.length > 0) {
+      breakdown.forEach(({ size, qty, unitPrice }) => {
+        printAreas.forEach((area, areaIndex) => {
+          const areaPrice = areaIndex > 0 ? areaSurcharge : unitPrice;
+          const targetDesignId = area.design?.id || printAreas[0]?.design?.id || design?.id || null;
+          const targetDesignType = normalizeDesignType(area.design?.type || printAreas[0]?.design?.type || design?.type);
+
+          const variantParts = [];
+          if (config.shirtModel) variantParts.push(`Model: ${config.shirtModel}`);
+          if (size) variantParts.push(`Size: ${size}`);
+          if (config.material) variantParts.push(`Bahan: ${config.material}`);
+
+          items.push({
+            service_id: selectedService.id,
+            product_id: config.shirtModelProductId || null,
+            product_name: itemProductName,
+            shirt_model: config.shirtModel || null,
+            variant_label: variantParts.join(', ') || null,
+            size: size,
+            quantity: qty,
+            unit_price: areaPrice,
+            selected_color: config.color || config.material || null,
+            sablon_type: config.sablonType || null,
+            print_area: area.position || null,
+            print_size: area.printSize || null,
+            design_type: targetDesignType,
+            design_id: targetDesignId,
+            design_notes: null,
+          });
+        });
+      });
+    } else {
+      const totalQtyFallback = useOrderStore.getState().getTotalQuantity() || useOrderStore.getState().quantity || 1;
+      const unitPrice = useOrderStore.getState().getUnitPrice() || parseFloat(selectedService.base_price) || 0;
+      const targetDesignId = printAreas[0]?.design?.id || design?.id || null;
+      const targetDesignType = normalizeDesignType(printAreas[0]?.design?.type || design?.type);
+
+      const variantParts = [];
+      if (config.shirtModel) variantParts.push(`Model: ${config.shirtModel}`);
+      if (config.size) variantParts.push(`Size: ${config.size}`);
+      if (config.material) variantParts.push(`Bahan: ${config.material}`);
+
+      items.push({
+        service_id: selectedService.id,
+        product_id: config.shirtModelProductId || null,
+        product_name: itemProductName,
+        shirt_model: config.shirtModel || null,
+        variant_label: variantParts.join(', ') || null,
+        size: config.size || null,
+        quantity: totalQtyFallback,
+        unit_price: unitPrice,
+        selected_color: config.color || config.material || null,
+        sablon_type: config.sablonType || null,
+        print_area: printAreas[0]?.position || config.position || null,
+        print_size: printAreas[0]?.printSize || null,
+        design_type: targetDesignType,
+        design_id: targetDesignId,
+        design_notes: null,
+      });
+    }
+
+    const isKaos = selectedService?.name?.toLowerCase().includes('kaos') || Boolean(config.sablonType);
+    if (isKaos && items.some((it) => !it.design_id)) {
+      const missingAreaIdx = printAreas.findIndex((a) => !a.design?.id);
+      const areaNum = missingAreaIdx >= 0 ? missingAreaIdx + 1 : 1;
+      toast.error(
+        language === 'en'
+          ? `Print design is incomplete for Area ${areaNum}. Please return to Step 4 to select/upload a design.`
+          : `Desain sablon belum lengkap untuk Area ${areaNum}. Silakan kembali ke Langkah 4 untuk memilih/mengupload desain.`
+      );
+      return null;
+    }
+
+    const totalQty = isBanner
+      ? bannerSummary.quantity
+      : (useOrderStore.getState().getTotalQuantity() || items.reduce((s, it) => s + Number(it.quantity || 0), 0));
+    const itemSubtotal = items.reduce((s, it) => s + Number(it.unit_price || 0) * Number(it.quantity || 0), 0);
+    const thumbnailUrl = isBanner
+      ? getImageUrl(bannerDesign?.imageUrl)
+      : getImageUrl(printAreas[0]?.design?.imageUrl || design?.imageUrl);
+
+    return {
+      configSummary,
+      items,
+      totalQty,
+      itemSubtotal,
+      itemTitle: isBanner ? 'Printing Banner' : itemProductName,
+      thumbnailUrl,
+    };
+  };
+
+  const handleAddToCart = () => {
+    const built = buildOrderPayload();
+    if (!built) return;
+
+    setCustomerData({
+      name: form.name.trim(),
+      email: form.email.trim(),
+      phone: form.phone.trim(),
+      address: form.address.trim(),
+      deliveryMethod: form.deliveryMethod,
+      description: form.description.trim(),
+    });
+
+    addCustomOrder({
+      serviceId: selectedService.id,
+      serviceName: selectedService.name,
+      title: built.itemTitle,
+      subtitle: built.configSummary,
+      isBanner,
+      thumbnailUrl: built.thumbnailUrl,
+      quantity: built.totalQty,
+      subtotal: built.itemSubtotal,
+      configSummary: built.configSummary,
+      specs: isBanner
+        ? {
+            material: BANNER_MATERIAL,
+            orientation: bannerOrientationLabel,
+            dimensions: `${bannerSummary.lengthCm} × ${bannerSummary.widthCm} cm (${bannerAreaText} m²)`,
+          }
+        : {
+            shirtModel: config.shirtModel,
+            color: config.color,
+            sablonType: config.sablonType,
+            material: config.material,
+            areas: printAreas.map((a) => `${a.position || ''} (${a.printSize || ''})`),
+            breakdown: breakdown.map((b) => ({ size: b.size, qty: b.qty })),
+          },
+      orderItemsPayload: built.items,
+    });
+
+    resetAll();
+    toast.success(
+      language === 'en'
+        ? `"${built.itemTitle}" added to Cart! Choose another t-shirt or checkout in Cart.`
+        : `"${built.itemTitle}" masuk ke Keranjang! Silakan pilih kaos lagi atau buka Keranjang untuk bayar DP.`
+    );
+    navigate('/layanan/kaos', { replace: true });
+  };
+
   const handleSubmit = async () => {
     setShowConfirm(false);
     if (!validate()) return;
@@ -116,87 +332,8 @@ export default function Step6Checkout() {
     });
 
     try {
-      const configSummary = formatConfigSummary(config, language, td);
-
-      const items = [];
-      const itemProductName = config.shirtModel
-        ? `${selectedService.name} (${config.shirtModel})`
-        : selectedService.name;
-
-      const normalizeDesignType = (t) => (t === 'ai_generated' ? 'ai_generated' : 'uploaded');
-
-      if (breakdown.length > 0) {
-        breakdown.forEach(({ size, qty, unitPrice }) => {
-          printAreas.forEach((area, areaIndex) => {
-            const areaPrice = areaIndex > 0 ? areaSurcharge : unitPrice;
-            const targetDesignId = area.design?.id || printAreas[0]?.design?.id || design?.id || null;
-            const targetDesignType = normalizeDesignType(area.design?.type || printAreas[0]?.design?.type || design?.type);
-
-            const variantParts = [];
-            if (config.shirtModel) variantParts.push(`Model: ${config.shirtModel}`);
-            if (size) variantParts.push(`Size: ${size}`);
-            if (config.material) variantParts.push(`Bahan: ${config.material}`);
-
-            items.push({
-              service_id: selectedService.id,
-              product_id: config.shirtModelProductId || null,
-              product_name: itemProductName,
-              shirt_model: config.shirtModel || null,
-              variant_label: variantParts.join(', ') || null,
-              size: size,
-              quantity: qty,
-              unit_price: areaPrice,
-              selected_color: config.color || config.material || null,
-              sablon_type: config.sablonType || null,
-              print_area: area.position || null,
-              print_size: area.printSize || null,
-              design_type: targetDesignType,
-              design_id: targetDesignId,
-              design_notes: null,
-            });
-          });
-        });
-      } else {
-        // Fallback for services without size breakdown (e.g. Bordir or flat services)
-        const totalQty = useOrderStore.getState().getTotalQuantity() || useOrderStore.getState().quantity || 1;
-        const unitPrice = useOrderStore.getState().getUnitPrice() || parseFloat(selectedService.base_price) || 0;
-        const targetDesignId = printAreas[0]?.design?.id || design?.id || null;
-        const targetDesignType = normalizeDesignType(printAreas[0]?.design?.type || design?.type);
-
-        const variantParts = [];
-        if (config.shirtModel) variantParts.push(`Model: ${config.shirtModel}`);
-        if (config.size) variantParts.push(`Size: ${config.size}`);
-        if (config.material) variantParts.push(`Bahan: ${config.material}`);
-
-        items.push({
-          service_id: selectedService.id,
-          product_id: config.shirtModelProductId || null,
-          product_name: itemProductName,
-          shirt_model: config.shirtModel || null,
-          variant_label: variantParts.join(', ') || null,
-          size: config.size || null,
-          quantity: totalQty,
-          unit_price: unitPrice,
-          selected_color: config.color || config.material || null,
-          sablon_type: config.sablonType || null,
-          print_area: printAreas[0]?.position || config.position || null,
-          print_size: printAreas[0]?.printSize || null,
-          design_type: targetDesignType,
-          design_id: targetDesignId,
-          design_notes: null,
-        });
-      }
-
-      // Validasi penjaga: pastikan pesanan sablon kaos memiliki design_id yang valid
-      const isKaos = selectedService?.name?.toLowerCase().includes('kaos') || Boolean(config.sablonType);
-      if (isKaos && items.some((it) => !it.design_id)) {
-        const missingAreaIdx = printAreas.findIndex((a) => !a.design?.id);
-        const areaNum = missingAreaIdx >= 0 ? missingAreaIdx + 1 : 1;
-        toast.error(
-          language === 'en'
-            ? `Print design is incomplete for Area ${areaNum}. Please return to Step 4 to select/upload a design.`
-            : `Desain sablon belum lengkap untuk Area ${areaNum}. Silakan kembali ke Langkah 4 untuk memilih/mengupload desain.`
-        );
+      const built = buildOrderPayload();
+      if (!built) {
         setSubmitting(false);
         return;
       }
@@ -208,8 +345,8 @@ export default function Step6Checkout() {
         address: form.address.trim() || (form.deliveryMethod === 'pickup' ? (language === 'en' ? 'Store Pickup' : 'Ambil di toko') : ''),
         delivery_method: form.deliveryMethod,
         description: form.description.trim() || null,
-        notes: configSummary || null,
-        items,
+        notes: built.configSummary || null,
+        items: built.items,
       });
 
       const orderCode = result.order?.order_code || result.order_code;
@@ -330,11 +467,118 @@ export default function Step6Checkout() {
                 isLight ? 'bg-white border-slate-200 text-slate-700' : 'bg-white/5 border-white/10 text-white'
               }`}
             >
-              {totalQty} pcs
+              {totalQty} {isBanner ? (language === 'en' ? 'banner(s)' : 'banner') : 'pcs'}
             </span>
           </div>
         </div>
 
+        {isBanner ? (
+          <>
+            {/* Dedicated Banner Specs + Compact Live Mockup + Billing Breakdown */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+              <div className="lg:col-span-5">
+                <BannerLiveMockup
+                  lengthCm={bannerSummary.lengthCm}
+                  widthCm={bannerSummary.widthCm}
+                  orientation={bannerSummary.orientation}
+                  imageUrl={bannerDesign?.imageUrl}
+                  fileName={bannerDesign?.fileName}
+                  compact
+                  isLight={isLight}
+                  language={language}
+                />
+              </div>
+
+              <div className="lg:col-span-7 space-y-3">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                  {[
+                    { label: language === 'en' ? 'Service' : 'Layanan', value: 'Printing Banner' },
+                    { label: language === 'en' ? 'Orientation' : 'Orientasi', value: bannerOrientationLabel },
+                    { label: language === 'en' ? 'Material' : 'Bahan', value: BANNER_MATERIAL },
+                    { label: language === 'en' ? 'Size' : 'Ukuran', value: `${bannerSummary.lengthCm} × ${bannerSummary.widthCm} cm` },
+                    { label: language === 'en' ? 'Area' : 'Luas', value: `${bannerAreaText} m²` },
+                    { label: language === 'en' ? 'Quantity' : 'Jumlah', value: `${bannerSummary.quantity} ${language === 'en' ? 'banner(s)' : 'banner'}` },
+                  ].map((spec) => (
+                    <div
+                      key={spec.label}
+                      className={`px-3 py-2.5 rounded-xl border ${
+                        isLight ? 'bg-white border-slate-200/90' : 'bg-black/25 border-white/10'
+                      }`}
+                    >
+                      <span className={`text-[10px] uppercase tracking-wider font-semibold block mb-0.5 ${
+                        isLight ? 'text-slate-500' : 'text-gray-400'
+                      }`}>
+                        {spec.label}
+                      </span>
+                      <span className={`text-xs sm:text-[13px] font-bold font-mono block truncate ${
+                        isLight ? 'text-slate-900' : 'text-white'
+                      }`}>
+                        {spec.value}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+
+                <div
+                  className={`rounded-xl border overflow-hidden ${
+                    isLight ? 'bg-white border-slate-200/90' : 'bg-black/25 border-white/10'
+                  }`}
+                >
+                  <div
+                    className={`px-3 py-2.5 space-y-1.5 text-xs ${
+                      isLight ? 'bg-slate-50/60' : 'bg-white/[0.02]'
+                    }`}
+                  >
+                    <div className="flex justify-between opacity-85">
+                      <span>{language === 'en' ? 'Price per banner' : 'Harga per banner'}</span>
+                      <span className="font-mono font-semibold">{formatRupiah(bannerSummary.unitPrice)}</span>
+                    </div>
+                    <div className="flex justify-between opacity-85">
+                      <span>
+                        {language === 'en'
+                          ? `Banner Subtotal (${bannerSummary.quantity} banner)`
+                          : `Subtotal Banner (${bannerSummary.quantity} banner)`}
+                      </span>
+                      <span className="font-mono font-semibold">{formatRupiah(subtotal)}</span>
+                    </div>
+                    <div className="flex justify-between opacity-85">
+                      <span>{language === 'en' ? 'Shipping' : 'Pengiriman'}</span>
+                      <span className="font-semibold">
+                        {form.deliveryMethod === 'pickup'
+                          ? (language === 'en' ? 'Store Pickup (Rp 0)' : 'Ambil di Toko (Rp 0)')
+                          : (shipping > 0 ? formatRupiah(shipping) : (language === 'en' ? 'Calculated on invoice' : 'Kurir ke alamat'))}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div
+                  className={`p-3.5 rounded-xl border flex flex-wrap justify-between items-center gap-3 ${
+                    isLight ? 'bg-primary/5 border-primary/20' : 'bg-primary/10 border-primary/25'
+                  }`}
+                >
+                  <div>
+                    <span className="text-[10px] uppercase font-bold tracking-wider text-primary block">
+                      {language === 'en' ? 'Total Bill' : 'Total Tagihan'}
+                    </span>
+                    <span className="font-heading text-2xl tracking-wide text-primary">
+                      {formatRupiah(total)}
+                    </span>
+                  </div>
+                  <div className="text-right px-3 py-2 rounded-xl bg-primary/15 border border-primary/30">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-primary block">
+                      {language === 'en' ? '50% Down Payment (DP)' : 'DP Minimum (50%)'}
+                    </span>
+                    <span className="font-mono font-bold text-sm text-primary">
+                      {formatRupiah(dp)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </>
+        ) : (
+          <>
         {/* Shirt Model Showcase + Configuration Grid */}
         <div className="flex flex-col sm:flex-row gap-3.5 items-stretch">
           {config.shirtModelImage && (
@@ -552,6 +796,8 @@ export default function Step6Checkout() {
             </div>
           </div>
         </div>
+          </>
+        )}
       </div>
 
 
@@ -779,23 +1025,32 @@ export default function Step6Checkout() {
       </div>
 
       {/* Actions */}
-      <div className="flex items-center gap-2.5 sm:gap-4 pt-5 sm:pt-6 border-t border-white/10">
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 pt-5 sm:pt-6 border-t border-white/10">
         <button
           type="button"
           onClick={prevStep}
           disabled={submitting}
-          className="btn-glass flex items-center justify-center gap-1.5 py-3 px-4 sm:px-6 min-h-[46px] rounded-xl sm:rounded-2xl text-xs uppercase tracking-wider font-semibold text-gray-300 hover:text-white disabled:opacity-50 shrink-0 cursor-pointer"
+          className="btn-glass flex items-center justify-center gap-1.5 py-3 px-4 sm:px-5 min-h-[46px] rounded-xl sm:rounded-2xl text-xs uppercase tracking-wider font-semibold text-gray-300 hover:text-white disabled:opacity-50 shrink-0 cursor-pointer"
         >
           <Icon name="arrow-left" size={16} /> <span>{language === 'en' ? 'Back' : 'Kembali'}</span>
         </button>
         <button
           type="button"
+          onClick={handleAddToCart}
+          disabled={submitting}
+          className="flex-1 flex items-center justify-center gap-2 py-3 px-4 sm:px-5 min-h-[46px] rounded-xl sm:rounded-2xl text-xs uppercase tracking-wider font-bold border-2 border-primary bg-primary/15 hover:bg-primary/25 text-primary transition-all disabled:opacity-50 cursor-pointer text-center"
+        >
+          <ShoppingCart size={16} className="shrink-0" />
+          <span>{language === 'en' ? 'Add to Cart (Multi-Product)' : 'Masukkan ke Keranjang'}</span>
+        </button>
+        <button
+          type="button"
           onClick={() => { if (validate()) setShowConfirm(true); }}
           disabled={submitting}
-          className="btn-gradient-primary flex-1 flex items-center justify-center gap-2 py-3 px-4 sm:px-6 min-h-[46px] rounded-xl sm:rounded-2xl text-xs uppercase tracking-wider font-bold shadow-lg shadow-primary/25 disabled:opacity-50 cursor-pointer text-center"
+          className="btn-gradient-primary flex-1 flex items-center justify-center gap-2 py-3 px-4 sm:px-5 min-h-[46px] rounded-xl sm:rounded-2xl text-xs uppercase tracking-wider font-bold shadow-lg shadow-primary/25 disabled:opacity-50 cursor-pointer text-center"
         >
           <Icon name="send" size={16} className="shrink-0" />
-          <span>{language === 'en' ? 'Proceed to Payment' : 'Lanjut Pembayaran'}</span>
+          <span>{language === 'en' ? 'Pay Now' : 'Bayar Sekarang'}</span>
         </button>
       </div>
 
@@ -840,11 +1095,17 @@ export default function Step6Checkout() {
                 <p className="text-white text-xs font-bold">{form.name}</p>
                 <p className="text-gray-400 text-[11px] truncate">{form.phone}{form.email ? ` · ${form.email}` : ''}</p>
                 <div className="flex flex-wrap gap-1.5 pt-1.5 border-t border-white/5">
-                  {breakdown.map(({ size, qty }) => (
-                    <span key={size} className="text-[10px] font-semibold bg-primary/15 text-primary px-2 py-0.5 rounded-md border border-primary/20">
-                      {size}: {qty} pcs
+                  {isBanner ? (
+                    <span className="text-[10px] font-semibold bg-primary/15 text-primary px-2 py-0.5 rounded-md border border-primary/20">
+                      {BANNER_MATERIAL} · {bannerSummary.lengthCm} × {bannerSummary.widthCm} cm ({bannerAreaText} m²) · {bannerSummary.quantity} {language === 'en' ? 'banner(s)' : 'banner'}
                     </span>
-                  ))}
+                  ) : (
+                    breakdown.map(({ size, qty }) => (
+                      <span key={size} className="text-[10px] font-semibold bg-primary/15 text-primary px-2 py-0.5 rounded-md border border-primary/20">
+                        {size}: {qty} pcs
+                      </span>
+                    ))
+                  )}
                 </div>
               </div>
             </div>

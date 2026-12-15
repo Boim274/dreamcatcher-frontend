@@ -30,7 +30,7 @@ import OptimizedImage from '../components/ui/OptimizedImage';
 
 function VerticalTimeline({ status, deliveryMethod }) {
   const { language } = useLanguageStore();
-  const statusSteps = getStatusSteps(language);
+  const statusSteps = getStatusSteps(language, deliveryMethod);
   const currentIndex = statusOrder.indexOf(status);
 
   if (status === 'cancelled') {
@@ -131,9 +131,9 @@ function VerticalTimeline({ status, deliveryMethod }) {
   );
 }
 
-function ProgressBar({ status }) {
+function ProgressBar({ status, deliveryMethod }) {
   const { language } = useLanguageStore();
-  const statusSteps = getStatusSteps(language);
+  const statusSteps = getStatusSteps(language, deliveryMethod);
   const percent = getProgressPercent(status);
   const currentIndex = statusOrder.indexOf(status);
   const currentStep = statusSteps[currentIndex];
@@ -739,7 +739,7 @@ function GuestTrackForm() {
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2 mb-1 flex-wrap">
                 <span className="font-mono text-base text-primary font-bold tracking-wider">#{order.order_code}</span>
-                <StatusBadge status={order.status} />
+                <StatusBadge status={order.status} deliveryMethod={order.delivery_method} />
               </div>
               {(() => {
                 const itemNames = (order.items || []).map(i => i.product_name || (i.service?.name ? (i.shirt_model ? `${i.service.name} (${i.shirt_model})` : i.service.name) : null) || i.product?.name).filter(Boolean);
@@ -862,7 +862,7 @@ const ACTIVE_STATUSES = ['pending', 'waiting_payment', 'waiting_verification', '
 
 function OrderCard({ order, onRefresh }) {
   const { language, td } = useLanguageStore();
-  const statusSteps = getStatusSteps(language);
+  const statusSteps = getStatusSteps(language, order.delivery_method);
   const [showDetail, setShowDetail] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const items = order.items || [];
@@ -950,7 +950,7 @@ function OrderCard({ order, onRefresh }) {
                   {copiedCode ? <Check size={11} className="text-emerald-400" /> : <Copy size={11} className="text-zinc-500" />}
                 </button>
 
-                <StatusBadge status={order.status} />
+                <StatusBadge status={order.status} deliveryMethod={order.delivery_method} />
 
                 {order.payment_status && (
                   <span
@@ -1083,11 +1083,11 @@ function OrderCard({ order, onRefresh }) {
             <div className="bg-cyan-500/10 border border-cyan-500/30 rounded-3xl p-5 shadow-xl shadow-cyan-950/30">
               <div className="flex items-start gap-3.5">
                 <div className="w-11 h-11 rounded-2xl bg-cyan-500/20 border border-cyan-500/30 flex items-center justify-center flex-shrink-0 text-cyan-400 shadow-md">
-                  <Truck className="w-5 h-5" />
+                  {order.delivery_method === 'pickup' ? <MapPin className="w-5 h-5" /> : <Truck className="w-5 h-5" />}
                 </div>
                 <div>
                   <h4 className="text-cyan-300 font-heading font-bold text-sm sm:text-base">
-                    {order.delivery_method === 'pickup' ? (language === 'en' ? 'Order Ready for Pickup at Studio' : 'Pesanan Siap Diambil di Studio') : (language === 'en' ? 'Order is Being Delivered' : 'Pesanan Sedang Dikirim')}
+                    {order.delivery_method === 'pickup' ? (language === 'en' ? 'Ready for Pickup at Studio' : 'Pesanan Siap Diambil') : (language === 'en' ? 'Order Shipped' : 'Pesanan Dikirim')}
                   </h4>
                   <p className="text-zinc-300 text-xs mt-1 leading-relaxed">
                     {order.delivery_method === 'pickup'
@@ -1100,7 +1100,7 @@ function OrderCard({ order, onRefresh }) {
           )}
 
           {/* Progress Bar Component */}
-          <ProgressBar status={order.status} />
+          <ProgressBar status={order.status} deliveryMethod={order.delivery_method} />
 
           {/* Timeline Section */}
           <div className="bg-white/[0.02] border border-white/10 rounded-3xl p-5 sm:p-6 backdrop-blur-md">

@@ -1194,7 +1194,7 @@ export default function ServicesPage() {
                             {activeServiceForm.is_active ? 'Layanan Aktif' : 'Non-Aktif'}
                           </span>
                         </div>
-                        <p className="text-zinc-400 text-xs mt-0.5">Konfigurasi opsi dimensi ukuran banner, pilihan bahan spanduk, dan tarif cetak per meter.</p>
+                        <p className="text-zinc-400 text-xs mt-0.5">Konfigurasi tarif cetak tetap per m² (Rp 25.000/m²), bahan Flexi Banner, dan preset ukuran cepat.</p>
                       </div>
                     </div>
 
@@ -1301,7 +1301,7 @@ export default function ServicesPage() {
                     </div>
 
                     <div className="flex flex-wrap gap-2.5">
-                      {(activeServiceForm.options_config.sizes || ['60x160cm', '80x200cm', '100x250cm']).map((sz) => (
+                      {(activeServiceForm.options_config.sizes || []).map((sz) => (
                         <div
                           key={sz}
                           className="flex items-center gap-2 px-3 py-2 rounded-xl bg-white/[0.03] border border-white/10 hover:border-blue-500/40 transition-all group"
@@ -1365,7 +1365,7 @@ export default function ServicesPage() {
                     </div>
 
                     <div className="flex flex-wrap gap-2.5">
-                      {(activeServiceForm.options_config.materials || ['Flexi Chinch', 'Vinyl', 'Fabric']).map((mat) => (
+                      {(activeServiceForm.options_config.materials || ['Flexi Banner']).map((mat) => (
                         <div
                           key={mat}
                           className="flex items-center gap-2 px-3 py-2 rounded-xl bg-white/[0.03] border border-white/10 hover:border-blue-500/40 transition-all group"

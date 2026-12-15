@@ -466,8 +466,10 @@ export default function LandingPage() {
                         <div className="absolute inset-0 bg-gradient-to-t from-[#150d1a] via-[#150d1a]/25 to-transparent pointer-events-none" />
 
                         {/* Floating Service Icon */}
-                        <div className={`absolute top-3 left-3 w-10 h-10 rounded-xl bg-black/60 border border-white/20 backdrop-blur-md flex items-center justify-center transition-all duration-300 shadow-md ${
-                          comingSoon ? 'text-zinc-400' : 'text-primary group-hover:bg-primary group-hover:text-white'
+                        <div className={`absolute top-3 left-3 w-10 h-10 rounded-xl border backdrop-blur-md flex items-center justify-center transition-all duration-300 shadow-md ${
+                          comingSoon
+                            ? (isLight ? 'bg-white/95 border-slate-200 text-slate-400' : 'bg-black/60 border-white/20 text-zinc-400')
+                            : (isLight ? 'bg-white/95 border-slate-200/90 text-primary group-hover:bg-primary group-hover:text-white' : 'bg-black/60 border-white/20 text-primary group-hover:bg-primary group-hover:text-white')
                         }`}>
                           <ServiceIcon name={service.name} size={20} />
                         </div>
@@ -558,18 +560,24 @@ export default function LandingPage() {
       </section>
 
       {/* ==================== CARA PEMESANAN ==================== */}
-      <section className="px-[5%] py-24 relative bg-[#120b16] overflow-hidden">
+      <section className={`px-[5%] py-24 relative overflow-hidden transition-colors duration-300 ${
+        isLight ? 'bg-slate-50 border-t border-slate-200/70' : 'bg-[#120b16]'
+      }`}>
         <div className="max-w-7xl mx-auto relative z-10">
           <div className="text-center max-w-2xl mx-auto mb-16">
             <ScrollReveal>
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 border border-primary/20 text-primary text-xs font-bold uppercase tracking-wider mb-3">
                 {t('steps.badge', 'Praktis & Terstruktur')}
               </div>
-              <h2 className="font-heading text-2xl sm:text-3xl lg:text-[34px] text-white tracking-wide leading-tight">
+              <h2 className={`font-heading text-2xl sm:text-3xl lg:text-[34px] tracking-wide leading-tight ${
+                isLight ? 'text-slate-900' : 'text-white'
+              }`}>
                 {t('steps.title', 'CARA PEMESANAN')}
               </h2>
               <div className="w-16 h-1 bg-gradient-to-r from-primary to-[#ff60a8] rounded-full mx-auto my-4" />
-              <p className="text-zinc-400 text-xs sm:text-sm leading-relaxed">
+              <p className={`text-xs sm:text-sm leading-relaxed ${
+                isLight ? 'text-slate-600' : 'text-zinc-400'
+              }`}>
                 {t('steps.subtitle', 'Alur praktis dari pemilihan apparel, eksplorasi konsep desain, simulasi mockup, hingga pakaian siap diproduksi.')}
               </p>
             </ScrollReveal>
@@ -587,37 +595,53 @@ export default function LandingPage() {
               return (
                 <ScrollReveal key={step.num} direction="up" delay={i * 100} className="relative z-10 h-full">
                   <div className="relative h-full flex flex-col">
-                    <div className="relative flex-1 p-6 rounded-3xl bg-[#180f1f]/95 hover:bg-[#1f1328] border border-white/10 hover:border-primary/50 transition-all duration-300 flex flex-col justify-between group shadow-xl hover:shadow-primary/15">
+                    <div className={`relative flex-1 p-6 rounded-3xl border transition-all duration-300 flex flex-col justify-between group ${
+                      isLight
+                        ? 'bg-white hover:bg-pink-50/40 border-slate-200/90 hover:border-primary/45 shadow-lg shadow-slate-900/[0.04] hover:shadow-xl hover:shadow-primary/10'
+                        : 'bg-[#180f1f]/95 hover:bg-[#1f1328] border-white/10 hover:border-primary/50 shadow-xl hover:shadow-primary/15'
+                    }`}>
                       <div>
                         {/* STEP NUMBER & ICON */}
                         <div className="flex items-center justify-between mb-4">
-                          <span className="font-heading text-2xl sm:text-3xl text-primary/35 group-hover:text-primary transition-colors">
+                          <span className={`font-heading text-2xl sm:text-3xl transition-colors ${
+                            isLight ? 'text-primary/55 group-hover:text-primary' : 'text-primary/35 group-hover:text-primary'
+                          }`}>
                             {step.num}
                           </span>
-                          <div className="w-10 h-10 rounded-xl bg-white/5 border border-white/10 group-hover:border-primary/40 flex items-center justify-center text-primary group-hover:scale-110 transition-all">
+                          <div className={`w-10 h-10 rounded-xl border flex items-center justify-center text-primary group-hover:scale-110 transition-all ${
+                            isLight
+                              ? 'bg-primary/10 border-primary/20 group-hover:border-primary/45'
+                              : 'bg-white/5 border-white/10 group-hover:border-primary/40'
+                          }`}>
                             <Icon name={step.icon} size={20} />
                           </div>
                         </div>
 
-                        <h3 className="font-heading text-base sm:text-lg text-white tracking-wide mb-2 group-hover:text-primary transition-colors">
+                        <h3 className={`font-heading text-base sm:text-lg tracking-wide mb-2 group-hover:text-primary transition-colors ${
+                          isLight ? 'text-slate-900' : 'text-white'
+                        }`}>
                           {step.title}
                         </h3>
-                        <p className="text-zinc-400 text-xs leading-relaxed">
+                        <p className={`text-xs leading-relaxed ${
+                          isLight ? 'text-slate-600' : 'text-zinc-400'
+                        }`}>
                           {step.desc}
                         </p>
                       </div>
 
-                      <div className="mt-6 pt-3 border-t border-white/5 flex items-center justify-between text-[10px] uppercase tracking-widest">
-                        <span className="text-zinc-400 font-semibold">
+                      <div className={`mt-6 pt-3 border-t flex items-center justify-between text-[10px] uppercase tracking-widest ${
+                        isLight ? 'border-slate-100' : 'border-white/5'
+                      }`}>
+                        <span className={`font-semibold ${isLight ? 'text-slate-500' : 'text-zinc-400'}`}>
                           {isEn ? 'Step' : 'Tahap'} {i + 1}
                         </span>
                         {isLast ? (
-                          <span className="inline-flex items-center gap-1 text-emerald-400 font-bold">
+                          <span className="inline-flex items-center gap-1 text-emerald-500 font-bold">
                             <Check className="w-3 h-3 stroke-[2.5]" />
                             {isEn ? 'Done' : 'Selesai'}
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 text-primary/80 group-hover:text-primary group-hover:translate-x-0.5 transition-all font-bold">
+                          <span className="inline-flex items-center gap-1 text-primary group-hover:translate-x-0.5 transition-all font-bold">
                             <span>{isEn ? 'Next' : 'Lanjut'}</span>
                             <ArrowRight className="w-3 h-3" />
                           </span>
@@ -629,7 +653,9 @@ export default function LandingPage() {
                     {!isLast && (
                       <div
                         aria-hidden="true"
-                        className="hidden lg:flex items-center justify-center absolute top-1/2 -right-4.5 -translate-y-1/2 z-20 w-7 h-7 rounded-full bg-gradient-to-br from-primary to-[#ff60a8] text-white shadow-[0_0_16px_rgba(236,74,150,0.55)] ring-4 ring-[#120b16] pointer-events-none"
+                        className={`hidden lg:flex items-center justify-center absolute top-1/2 -right-4.5 -translate-y-1/2 z-20 w-7 h-7 rounded-full bg-gradient-to-br from-primary to-[#ff60a8] text-white shadow-[0_0_16px_rgba(236,74,150,0.45)] ring-4 pointer-events-none ${
+                          isLight ? 'ring-slate-50' : 'ring-[#120b16]'
+                        }`}
                       >
                         <ArrowRight className="w-3.5 h-3.5 stroke-[2.5]" />
                       </div>
@@ -781,7 +807,11 @@ export default function LandingPage() {
 
           {/* Coverage Areas & Local Context Box */}
           <ScrollReveal direction="up" delay={200}>
-            <div className="p-6 sm:p-8 rounded-3xl bg-gradient-to-r from-purple-950/30 via-black/40 to-primary/15 border border-white/10 backdrop-blur-xl">
+            <div className={`p-6 sm:p-8 rounded-3xl border backdrop-blur-xl transition-colors ${
+              isLight
+                ? 'bg-gradient-to-br from-pink-50 via-white to-purple-50 border-slate-200 shadow-xl shadow-slate-900/5'
+                : 'bg-gradient-to-r from-purple-950/30 via-black/40 to-primary/15 border-white/10'
+            }`}>
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
                 <div className="lg:col-span-8 space-y-4">
                   <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-primary">
@@ -842,7 +872,11 @@ export default function LandingPage() {
                     href={getWhatsAppUrl('general')}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="py-3.5 px-6 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 hover:text-white text-xs font-semibold tracking-wider text-center transition-all flex items-center justify-center gap-2"
+                    className={`py-3.5 px-6 rounded-xl border text-xs font-semibold tracking-wider text-center transition-all flex items-center justify-center gap-2 ${
+                      isLight
+                        ? 'bg-emerald-600 hover:bg-emerald-700 border-emerald-600 text-white shadow-md shadow-emerald-600/20'
+                        : 'bg-emerald-600/20 hover:bg-emerald-600/30 border-emerald-500/40 text-emerald-300 hover:text-white'
+                    }`}
                   >
                     <MessageCircle size={15} />
                     <span>{isEn ? 'Consultation on WhatsApp' : 'Konsultasi Desain & Bahan'}</span>
@@ -1097,13 +1131,23 @@ export default function LandingPage() {
       </section>
 
       {/* ==================== FINAL BOTTOM CTA ==================== */}
-      <section className="px-[5%] py-20 relative bg-gradient-to-b from-[#150d1a] to-[#0c070f] text-center">
-        <div className="max-w-4xl mx-auto relative rounded-3xl p-10 sm:p-16 bg-gradient-to-r from-primary/20 via-purple-900/20 to-primary/20 border border-primary/40 shadow-2xl backdrop-blur-xl">
+      <section className={`px-[5%] py-20 relative text-center transition-colors duration-300 ${
+        isLight ? 'bg-slate-50' : 'bg-gradient-to-b from-[#150d1a] to-[#0c070f]'
+      }`}>
+        <div className={`max-w-4xl mx-auto relative rounded-3xl p-10 sm:p-16 border shadow-2xl backdrop-blur-xl ${
+          isLight
+            ? 'bg-gradient-to-r from-pink-50 via-purple-50 to-pink-50 border-primary/30 shadow-primary/10'
+            : 'bg-gradient-to-r from-primary/20 via-purple-900/20 to-primary/20 border-primary/40'
+        }`}>
           <div className="pointer-events-none absolute inset-0 bg-primary/5 rounded-3xl" />
-          <h2 className="font-heading text-2xl sm:text-3xl lg:text-[34px] text-white tracking-wide mb-4">
+          <h2 className={`font-heading text-2xl sm:text-3xl lg:text-[34px] tracking-wide mb-4 ${
+            isLight ? 'text-slate-900' : 'text-white'
+          }`}>
             {t('cta.title', 'WUJUDKAN APPAREL CUSTOM SESUAI KONSEP DESAINMU')}
           </h2>
-          <p className="text-zinc-300 text-xs sm:text-sm max-w-xl mx-auto mb-8 leading-relaxed">
+          <p className={`text-xs sm:text-sm max-w-xl mx-auto mb-8 leading-relaxed ${
+            isLight ? 'text-slate-600' : 'text-zinc-300'
+          }`}>
             {t('cta.subtitle', 'Nikmati kemudahan eksplorasi desain, visualisasi mockup presisi, dan hasil produksi konveksi terpercaya bersama Dreamcatcher.')}
           </p>
           <div className="flex items-center justify-center gap-4 flex-wrap">
@@ -1118,9 +1162,13 @@ export default function LandingPage() {
               href={getWhatsAppUrl('general')}
               target="_blank"
               rel="noopener noreferrer"
-              className="btn-glass py-4 px-7 text-sm font-semibold tracking-wider hover:border-primary/50 transition-all flex items-center justify-center gap-2"
+              className={`py-4 px-7 rounded-2xl text-sm font-semibold tracking-wider transition-all flex items-center justify-center gap-2 border ${
+                isLight
+                  ? 'bg-white border-slate-200 text-slate-800 hover:border-primary/50 hover:text-primary shadow-sm'
+                  : 'btn-glass hover:border-primary/50'
+              }`}
             >
-              <MessageCircle size={16} className="text-emerald-400" />
+              <MessageCircle size={16} className="text-emerald-500" />
               <span>{t('cta.waBtn', 'Konsultasi WhatsApp')}</span>
             </a>
           </div>

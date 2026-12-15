@@ -24,3 +24,37 @@ export const BODY_CM_H = 70;
 export const TEXTURE_SIZE = 1024;
 export const CM_TO_PX = (BODY_UV_W / BODY_CM_W) * TEXTURE_SIZE;
 export const CM_TO_PX_Y = (BODY_UV_H / BODY_CM_H) * TEXTURE_SIZE;
+
+export const SHIRT_COLOR_HEX = {
+  hitam: '#141417',
+  putih: '#ffffff',
+  'abu-abu': '#8c929c',
+  abu: '#8c929c',
+  navy: '#172554',
+  merah: '#dc2626',
+  maroon: '#7f1d1d',
+  'biru royal': '#2563eb',
+  'biru muda': '#60a5fa',
+  'hijau army': '#4a5c3a',
+  'hijau botol': '#166534',
+  kuning: '#eab308',
+  orange: '#f97316',
+  cream: '#fef3c7',
+  coklat: '#6b4226',
+  ungu: '#7c3aed',
+  pink: '#ec4899',
+  black: '#141417',
+  white: '#ffffff',
+  grey: '#8c929c',
+  gray: '#8c929c',
+  red: '#dc2626',
+  army: '#4a5c3a',
+  brown: '#6b4226',
+};
+
+export function resolveShirtColorHex(colorValue, fallback = '#ffffff') {
+  if (!colorValue) return fallback;
+  const raw = String(colorValue).trim();
+  if (/^#[0-9a-f]{3,8}$/i.test(raw)) return raw;
+  return SHIRT_COLOR_HEX[raw.toLowerCase()] || fallback;
+}

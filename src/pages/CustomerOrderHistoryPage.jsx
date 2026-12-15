@@ -138,7 +138,7 @@ function HistoryCard({ order, onRefresh }) {
           </div>
 
           <div className="flex items-center gap-2">
-            <StatusBadge status={order.status} />
+            <StatusBadge status={order.status} deliveryMethod={order.delivery_method} />
           </div>
         </div>
 

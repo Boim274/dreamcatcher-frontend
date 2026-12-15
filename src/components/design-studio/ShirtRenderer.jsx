@@ -19,6 +19,7 @@ import {
 // renders it as a thin shell.
 const SHIRT_MODEL_SOURCES = {
   low_poly: '/models/t-shirt_low_poly.glb',
+  long_sleeve: '/models/t-shirt_long_sleeve.glb',
 };
 
 // Per-model hints for models that export in an unusual orientation, which
@@ -29,6 +30,7 @@ const SHIRT_MODEL_SOURCES = {
 // face defaults to sideHint 'both'.
 const SHIRT_MODEL_CONFIG = {
   low_poly: {},
+  long_sleeve: { isLongSleeve: true, sleeveThreshold: 0.225 },
 };
 
 // ---- Camera / projection setup (fixed world units, not body offsets) ----
@@ -529,7 +531,7 @@ function normalizeGarmentGeometries(geometries, rotateXDeg) {
 // natural seam) instead. Triangles whose normals point backward enough back
 // (average z < -BACK_UV_Z) go to the back half; everything else (sides, sleeve
 // fronts, hems) stays in the front half and stays continuous.
-function assignBakeUvs(geometries) {
+function assignBakeUvs(geometries, modelConfig = {}) {
   let minX = Infinity;
   let maxX = -Infinity;
   let minY = Infinity;
@@ -555,6 +557,8 @@ function assignBakeUvs(geometries) {
   const spanX = (maxX - minX) || 1e-6;
   const spanY = (maxY - minY) || 1e-6;
   const midZ = (minZ + maxZ) / 2;
+  const sleeveThresh = modelConfig.sleeveThreshold || 0.22;
+  const sleeveMinFracY = modelConfig.isLongSleeve ? 0.0 : 0.35;
 
   for (const { geometry } of geometries) {
     const pos = geometry.attributes.position;
@@ -573,8 +577,8 @@ function assignBakeUvs(geometries) {
       const uRawAvg = (avgX - minX) / spanX;
 
       // Determine whether this triangle is on sleeve vs torso:
-      const isLeftSleeve = uRawAvg > 0.78 && avgY > minY + spanY * 0.35;
-      const isRightSleeve = uRawAvg < 0.22 && avgY > minY + spanY * 0.35;
+      const isLeftSleeve = uRawAvg > (1 - sleeveThresh) && avgY > minY + spanY * sleeveMinFracY;
+      const isRightSleeve = uRawAvg < sleeveThresh && avgY > minY + spanY * sleeveMinFracY;
 
       let isBack = false;
       if (!isLeftSleeve && !isRightSleeve) {
@@ -597,26 +601,26 @@ function assignBakeUvs(geometries) {
         let finalU;
         if (isLeftSleeve) {
           // Left sleeve: continuous wrapping across the entire sleeve depth Z so designs are never cut in half
-          const k = clamp((uRaw - 0.78) / 0.18, 0, 1);
+          const k = clamp((uRaw - (1 - sleeveThresh)) / 0.18, 0, 1);
           let sleeveU;
           if (vz >= midZ) {
             const frac = clamp((vz - midZ) / (maxZ - midZ || 1), 0, 1);
-            sleeveU = 0.78 + 0.22 * (0.5 + 0.5 * frac);
+            sleeveU = (1 - sleeveThresh) + sleeveThresh * (0.5 + 0.5 * frac);
           } else {
             const frac = clamp((midZ - vz) / (midZ - minZ || 1), 0, 1);
-            sleeveU = 0.78 + 0.22 * (0.5 - 0.5 * frac);
+            sleeveU = (1 - sleeveThresh) + sleeveThresh * (0.5 - 0.5 * frac);
           }
           finalU = ((1 - k) * uRaw + k * sleeveU) * 0.5;
         } else if (isRightSleeve) {
           // Right sleeve: continuous wrapping across the entire sleeve depth Z so designs are never cut in half
-          const k = clamp((0.22 - uRaw) / 0.18, 0, 1);
+          const k = clamp((sleeveThresh - uRaw) / 0.18, 0, 1);
           let sleeveU;
           if (vz >= midZ) {
             const frac = clamp((vz - midZ) / (maxZ - midZ || 1), 0, 1);
-            sleeveU = 0.22 * (0.5 - 0.5 * frac);
+            sleeveU = sleeveThresh * (0.5 - 0.5 * frac);
           } else {
             const frac = clamp((midZ - vz) / (midZ - minZ || 1), 0, 1);
-            sleeveU = 0.22 * (0.5 + 0.5 * frac);
+            sleeveU = sleeveThresh * (0.5 + 0.5 * frac);
           }
           finalU = ((1 - k) * uRaw + k * sleeveU) * 0.5;
         } else {
@@ -659,7 +663,7 @@ function loadModel(id) {
   };
   const finalize = (geometries) => {
     normalizeGarmentGeometries(geometries, config.rotateX);
-    assignBakeUvs(geometries);
+    assignBakeUvs(geometries, config);
     const sides = config.sides || {};
     for (const { geometry, name } of geometries) {
       geometry.userData.sideHint = sides[name] || 'both';
@@ -914,7 +918,7 @@ function computeStaticFrame(geometries) {
 // World-space print zones. Classifies every garment vertex by side (mesh hint,
 // else normal.z) and by sleeve band (outer x-strip above the armpit line), then
 // produces a bbox per zone with a centroid. Zones with no vertices are null.
-function computeStaticZones(geometries, frame) {
+function computeStaticZones(geometries, frame, modelConfig = {}) {
   const keys = ['body', 'leftSleeve', 'rightSleeve'];
   const zones = { front: {}, back: {} };
   const acc = {};
@@ -928,6 +932,7 @@ function computeStaticZones(geometries, frame) {
       };
     }
   }
+  const sleeveU = modelConfig.sleeveThreshold || SLEEVE_BAND;
   const nrmv = new Vector3();
   for (const { geometry } of geometries) {
     const pos = geometry.attributes.position;
@@ -948,9 +953,23 @@ function computeStaticZones(geometries, frame) {
         side = 'front';
       }
       let key;
-      if (v > ARMPIT_V && u < SLEEVE_BAND) key = 'leftSleeve';
-      else if (v > ARMPIT_V && u > 1 - SLEEVE_BAND) key = 'rightSleeve';
-      else key = 'body';
+      if (u < sleeveU) {
+        if (v <= ARMPIT_V) {
+          if (modelConfig.isLongSleeve) continue;
+          key = 'body';
+        } else {
+          key = 'leftSleeve';
+        }
+      } else if (u > 1 - sleeveU) {
+        if (v <= ARMPIT_V) {
+          if (modelConfig.isLongSleeve) continue;
+          key = 'body';
+        } else {
+          key = 'rightSleeve';
+        }
+      } else {
+        key = 'body';
+      }
       const a = acc[side + key];
       if (x < a.minX) a.minX = x;
       if (x > a.maxX) a.maxX = x;
@@ -1908,7 +1927,7 @@ export default function ShirtRenderer({
         spanX: frame.spanX,
         spanY: frame.spanY,
       };
-      group.userData.staticZones = computeStaticZones(geometries, frame);
+      group.userData.staticZones = computeStaticZones(geometries, frame, SHIRT_MODEL_CONFIG[modelSrcRef.current] || {});
       if (staticModeRef.current) {
         group.userData.surfaceHeightfield = buildSurfaceHeightfield(geometries, frame);
         // Bake the design print texture onto the garment material for this frame.

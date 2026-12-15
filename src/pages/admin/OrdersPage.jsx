@@ -20,6 +20,7 @@ import {
   Printer,
   LayoutGrid,
   LayoutList,
+  Lock,
 } from 'lucide-react';
 import { formatRupiah } from '../../utils/formatRupiah';
 import { getImageUrl } from '../../utils/getImageUrl';
@@ -539,7 +540,7 @@ export default function OrdersPage() {
                       {/* Badges & Price */}
                       <div className="space-y-2 pt-1">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <StatusBadge status={order.status} />
+                          <StatusBadge status={order.status} deliveryMethod={order.delivery_method} />
                           {order.payment_status ? (
                             <StatusBadge
                               status={paymentStatusBadge[order.payment_status] || 'pending'}
@@ -548,6 +549,18 @@ export default function OrdersPage() {
                             <span className="text-gray text-[11px]">-</span>
                           )}
                         </div>
+                        {!(Number(order.paid_amount || 0) > 0 || ['dp', 'paid'].includes(order.payment_status)) && !['completed', 'cancelled'].includes(order.status) && (
+                          <div className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-400">
+                            <Lock size={11} />
+                            <span>Terkunci — Belum DP / Bayar</span>
+                          </div>
+                        )}
+                        {(Number(order.paid_amount || 0) > 0 || ['dp', 'paid'].includes(order.payment_status)) && order.status === 'ready_for_pickup' && !(order.payment_status === 'paid' && Number(order.remaining_amount ?? 0) <= 0) && (
+                          <div className="inline-flex items-center gap-1 text-[10px] font-semibold text-rose-400">
+                            <Lock size={11} />
+                            <span>Menunggu Pelunasan</span>
+                          </div>
+                        )}
 
                         <div className="flex items-baseline justify-between pt-1">
                           <span className="text-xs text-gray">Total Tagihan:</span>
@@ -707,18 +720,32 @@ export default function OrdersPage() {
 
                             {/* Status Pesanan */}
                             <td className="px-3.5 py-3 whitespace-nowrap">
-                              <StatusBadge status={order.status} />
+                              <StatusBadge status={order.status} deliveryMethod={order.delivery_method} />
                             </td>
 
                             {/* Status Pembayaran */}
                             <td className="px-3.5 py-3 whitespace-nowrap">
-                              {order.payment_status ? (
-                                <StatusBadge
-                                  status={paymentStatusBadge[order.payment_status] || 'pending'}
-                                />
-                              ) : (
-                                <span className="text-gray text-xs">-</span>
-                              )}
+                              <div className="flex flex-col items-start gap-1">
+                                {order.payment_status ? (
+                                  <StatusBadge
+                                    status={paymentStatusBadge[order.payment_status] || 'pending'}
+                                  />
+                                ) : (
+                                  <span className="text-gray text-xs">-</span>
+                                )}
+                                {!(Number(order.paid_amount || 0) > 0 || ['dp', 'paid'].includes(order.payment_status)) && !['completed', 'cancelled'].includes(order.status) && (
+                                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-400">
+                                    <Lock size={10} />
+                                    <span>Belum DP / Bayar</span>
+                                  </span>
+                                )}
+                                {(Number(order.paid_amount || 0) > 0 || ['dp', 'paid'].includes(order.payment_status)) && order.status === 'ready_for_pickup' && !(order.payment_status === 'paid' && Number(order.remaining_amount ?? 0) <= 0) && (
+                                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-rose-400">
+                                    <Lock size={10} />
+                                    <span>Menunggu Pelunasan</span>
+                                  </span>
+                                )}
+                              </div>
                             </td>
 
                             {/* Tanggal */}

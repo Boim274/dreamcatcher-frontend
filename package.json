@@ -12,6 +12,7 @@
   "dependencies": {
     "@mediapipe/tasks-vision": "^1.0.0",
     "axios": "^1.16.0",
+    "exceljs": "^4.4.0",
     "fabric": "^7.4.0",
     "feather-icons": "^4.29.2",
     "heic2any": "^0.0.4",

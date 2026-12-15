@@ -841,6 +841,12 @@ export const translations = {
 export const dynamicDbDictionary = {
   // Services & Categories
   'Sablon Kaos': 'T-Shirt Screen Printing',
+  'Printing Banner': 'Banner Printing',
+  'Cetak Stiker': 'Sticker Printing',
+  'Bordir': 'Embroidery',
+  'Flexi Banner': 'Flexi Banner',
+  'Lurus ke Bawah': 'Vertical (Portrait)',
+  'Lurus ke Samping': 'Horizontal (Landscape)',
   'Sablon Hoodie': 'Hoodie Screen Printing',
   'Sablon Jersey': 'Jersey Sublimation & Screen Printing',
   'Sablon Polo': 'Polo Shirt Embroidery & Printing',
@@ -953,6 +959,10 @@ export const dynamicDbDictionary = {
   // Common Descriptions & Phrases
   'Jasa sablon kaos custom berkualitas standar distro dengan teknik DTF High Definition dan Plastisol curing premium. Menggunakan bahan 100% Cotton Combed 24s/30s yang adem, halus, dan nyaman. Hasil cetak beresolusi tinggi, warna tajam, elastis, tidak mudah retak, dan tahan cuci berkali-kali. Melayani pemesanan satuan tanpa minimum order hingga partai besar untuk komunitas, event, dan brand clothing.':
     'Distro-grade custom t-shirt screen printing featuring High-Definition DTF and premium cured Plastisol techniques. Paired with 100% Cotton Combed 24s/30s fabrics for breathable, soft, and comfortable wear. Delivers high-resolution color precision, flexible crack-resistant prints, and superior wash durability. Available from single custom pieces to bulk orders for events, communities, and clothing brands.',
+  'Layanan cetak banner, spanduk, dan backdrop outdoor maupun indoor dengan mesin digital printing beresolusi tinggi menggunakan bahan Flexi Banner berkualitas tahan cuaca panas & hujan. Mendukung ukuran custom (cm) dengan tarif tetap Rp 25.000 per meter persegi (m²).':
+    'High-resolution indoor and outdoor digital banner, backdrop, and signage printing using durable weatherproof Flexi Banner material. Supports any custom centimeter (cm) size at a fixed rate of Rp 25,000 per square meter (m²).',
+  'Cetak banner berkualitas tinggi dengan bahan Flexi Banner tahan cuaca. Mendukung ukuran custom (cm) dengan tarif tetap Rp 25.000 per meter persegi (m²).':
+    'High-quality weatherproof Flexi Banner printing supporting custom centimeter (cm) dimensions at a fixed rate of Rp 25,000 per square meter (m²).',
   'Layanan cetak banner, spanduk, dan backdrop outdoor maupun indoor dengan mesin digital printing beresolusi tinggi. Menggunakan pilihan bahan Flexi Korea, Flexi China, Albatros, dan Vinyl tebal dengan tinta anti pudar yang tahan cuaca panas dan hujan. Sangat cocok untuk kebutuhan promosi bisnis, pameran, event perusahaan, seminar, dan branding outlet.':
     'High-resolution indoor and outdoor digital banner, backdrop, and banner printing services. Crafted with premium Flexi Korea, Flexi China, Albatross, and heavy-duty Vinyl materials using weather-resistant UV inks that endure sunlight and rain. Perfect for business advertising, corporate events, trade shows, exhibitions, and store branding.',
   'Cetak stiker custom label produk dan merchandise dengan hasil potong presisi (kiss-cut / die-cut). Menggunakan bahan Vinyl Glossy, Vinyl Matte (Doff), Transparan, dan Hologram berkualitas waterproof yang tahan air, minyak, dan goresan. Dilengkapi laminasi pelindung ekstra, ideal untuk kemasan UMKM, label botol/makanan, stiker kendaraan, dan promosi komunitas.':

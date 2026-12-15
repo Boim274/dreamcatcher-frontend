@@ -17,7 +17,7 @@ export const useCartStore = create(
       addItem(product, size, color, quantity) {
         const items = get().items;
         const existing = items.findIndex(
-          (i) => i.product.id === product.id && i.size === size && i.color === color
+          (i) => i.kind !== 'custom_order' && i.product?.id === product.id && i.size === size && i.color === color
         );
         if (existing >= 0) {
           const updated = [...items];
@@ -27,8 +27,19 @@ export const useCartStore = create(
           };
           set({ items: updated });
         } else {
-          set({ items: [...items, { product, size, color, quantity }] });
+          set({ items: [...items, { kind: 'product', product, size, color, quantity }] });
         }
+      },
+
+      addCustomOrder(bundle) {
+        const items = get().items;
+        const entry = {
+          kind: 'custom_order',
+          cartId: `co-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          ...bundle,
+        };
+        set({ items: [...items, entry] });
+        return entry;
       },
 
       removeItem(index) {
@@ -37,6 +48,8 @@ export const useCartStore = create(
 
       updateQuantity(index, quantity) {
         const items = get().items;
+        const target = items[index];
+        if (!target || target.kind === 'custom_order') return;
         if (quantity <= 0) {
           set({ items: items.filter((_, i) => i !== index) });
         } else {
@@ -51,11 +64,14 @@ export const useCartStore = create(
       },
 
       getItemCount() {
-        return get().items.reduce((sum, i) => sum + i.quantity, 0);
+        return get().items.reduce((sum, i) => sum + (Number(i.quantity) || 0), 0);
       },
 
       getSubtotal() {
-        return get().items.reduce((sum, i) => sum + parseFloat(i.product.base_price) * i.quantity, 0);
+        return get().items.reduce((sum, i) => {
+          if (i.kind === 'custom_order') return sum + (Number(i.subtotal) || 0);
+          return sum + parseFloat(i.product?.base_price || 0) * (Number(i.quantity) || 0);
+        }, 0);
       },
 
       getTotal() {

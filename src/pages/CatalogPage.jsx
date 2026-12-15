@@ -216,8 +216,10 @@ export default function CatalogPage() {
                         <div className="absolute inset-0 bg-gradient-to-t from-[#150d1a] via-[#150d1a]/25 to-transparent pointer-events-none" />
 
                         {/* Floating Service Icon */}
-                        <div className={`absolute top-3 left-3 sm:top-4 sm:left-4 w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-black/60 border border-white/20 backdrop-blur-md flex items-center justify-center transition-all duration-300 shadow-md ${
-                          comingSoon ? 'text-zinc-400' : 'text-primary group-hover:bg-primary group-hover:text-white'
+                        <div className={`absolute top-3 left-3 sm:top-4 sm:left-4 w-9 h-9 sm:w-11 sm:h-11 rounded-xl border backdrop-blur-md flex items-center justify-center transition-all duration-300 shadow-md ${
+                          comingSoon
+                            ? (isLight ? 'bg-white/95 border-slate-200 text-slate-400' : 'bg-black/60 border-white/20 text-zinc-400')
+                            : (isLight ? 'bg-white/95 border-slate-200/90 text-primary group-hover:bg-primary group-hover:text-white' : 'bg-black/60 border-white/20 text-primary group-hover:bg-primary group-hover:text-white')
                         }`}>
                           <ServiceIcon name={service.name} size={18} className="sm:scale-125" />
                         </div>

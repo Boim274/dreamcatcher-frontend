@@ -99,14 +99,22 @@ const statusConfig = {
   },
 };
 
-export function StatusBadge({ status, showDot = true, className = '' }) {
+export function StatusBadge({ status, deliveryMethod = null, showDot = true, className = '' }) {
   const { language, td } = useLanguageStore();
-  const config = statusConfig[status] || {
+  let config = statusConfig[status] || {
     labelId: status || 'Unknown',
     labelEn: status || 'Unknown',
     className: 'bg-slate-500/10 text-slate-400 border border-slate-500/25',
     dotClass: 'bg-slate-400',
   };
+
+  if (status === 'ready_for_pickup') {
+    if (deliveryMethod === 'pickup') {
+      config = { ...config, labelId: 'Siap Diambil', labelEn: 'Ready for Pickup' };
+    } else if (deliveryMethod === 'delivery') {
+      config = { ...config, labelId: 'Dikirim', labelEn: 'Shipped' };
+    }
+  }
 
   const label = language === 'en'
     ? (config.labelEn || td(config.labelId))

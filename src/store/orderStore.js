@@ -88,12 +88,26 @@ export const useOrderStore = create(
         const sizes = service?.options_config?.sizes || [];
         const sizeQuantities = {};
         sizes.forEach((s) => { sizeQuantities[s] = 0; });
-        const isKaos = (service?.name || '').toLowerCase().includes('kaos');
+        const svcName = (service?.name || '').toLowerCase();
+        const isKaos = svcName.includes('kaos');
+        const isBanner = svcName.includes('banner');
         set((state) => {
           const existingShirtModel = state.config?.shirtModel;
           return {
             currentStep: 2,
             selectedService: service,
+            bannerConfig: isBanner
+              ? {
+                  lengthCm: '',
+                  widthCm: '',
+                  quantity: 1,
+                  material: 'Flexi Banner',
+                  orientation: 'landscape',
+                }
+              : state.bannerConfig || { lengthCm: '', widthCm: '', quantity: 1, material: 'Flexi Banner', orientation: 'landscape' },
+            bannerDesign: isBanner
+              ? { id: null, imageUrl: null, fileName: '', fileSize: 0, type: 'uploaded' }
+              : state.bannerDesign || { id: null, imageUrl: null, fileName: '', fileSize: 0, type: 'uploaded' },
             config: {
               ...(isKaos
                 ? {
@@ -272,13 +286,84 @@ export const useOrderStore = create(
         return basePrice + surcharge;
       },
 
+      setBannerConfig: (updates) =>
+        set((state) => ({
+          bannerConfig: {
+            lengthCm: '',
+            widthCm: '',
+            quantity: 1,
+            material: 'Flexi Banner',
+            orientation: 'landscape',
+            ...(state.bannerConfig || {}),
+            ...updates,
+            material: 'Flexi Banner',
+          },
+        })),
+
+      setBannerDesign: (designUpdates) =>
+        set((state) => ({
+          bannerDesign: {
+            id: null,
+            imageUrl: null,
+            fileName: '',
+            fileSize: 0,
+            type: 'uploaded',
+            ...(state.bannerDesign || {}),
+            ...designUpdates,
+          },
+        })),
+
+      clearBannerDesign: () =>
+        set({
+          bannerDesign: {
+            id: null,
+            imageUrl: null,
+            fileName: '',
+            fileSize: 0,
+            type: 'uploaded',
+          },
+        }),
+
       getUnitPrice: () => {
+        const svc = get().selectedService;
+        if ((svc?.name || '').toLowerCase().includes('banner')) {
+          const bc = get().bannerConfig || {};
+          const l = Number(bc.lengthCm);
+          const w = Number(bc.widthCm);
+          if (!Number.isFinite(l) || l <= 0 || !Number.isFinite(w) || w <= 0) return 0;
+          const rate = Number(svc?.options_config?.price_per_sqm || svc?.base_price) || 25000;
+          return ((l * w) / 10000) * rate;
+        }
         return get().getBasePrice();
       },
 
       getPriceBreakdown: () => {
         const { sizeQuantities, selectedService } = get();
         if (!selectedService) return [];
+        if ((selectedService.name || '').toLowerCase().includes('banner')) {
+          const bc = get().bannerConfig || {};
+          const l = Number(bc.lengthCm);
+          const w = Number(bc.widthCm);
+          const qty = parseInt(bc.quantity, 10);
+          if (!Number.isFinite(l) || l <= 0 || !Number.isFinite(w) || w <= 0 || !Number.isFinite(qty) || qty < 1) {
+            return [];
+          }
+          const unitPrice = get().getUnitPrice();
+          const areaSqm = (l * w) / 10000;
+          return [
+            {
+              size: `${l} × ${w} cm`,
+              qty,
+              unitPrice,
+              subtotal: unitPrice * qty,
+              isBanner: true,
+              lengthCm: l,
+              widthCm: w,
+              areaSqm,
+              material: 'Flexi Banner',
+            },
+          ];
+        }
         const configSizes = selectedService.options_config?.sizes || [];
         const allSizes = Array.from(new Set([...configSizes, ...Object.keys(sizeQuantities || {})]));
         return allSizes
@@ -291,11 +376,22 @@ export const useOrderStore = create(
       },
 
       getSubtotal: () => {
+        const svc = get().selectedService;
+        if ((svc?.name || '').toLowerCase().includes('banner')) {
+          const unitPrice = get().getUnitPrice();
+          const qty = get().getTotalQuantity();
+          return unitPrice * qty;
+        }
         const breakdown = get().getPriceBreakdown();
         return breakdown.reduce((sum, item) => sum + item.subtotal, 0);
       },
 
       getTotalQuantity: () => {
+        const svc = get().selectedService;
+        if ((svc?.name || '').toLowerCase().includes('banner')) {
+          const q = parseInt(get().bannerConfig?.quantity, 10);
+          return Number.isFinite(q) && q > 0 ? q : 0;
+        }
         const { sizeQuantities } = get();
         return Object.values(sizeQuantities).reduce((sum, q) => sum + q, 0);
       },
@@ -307,7 +403,8 @@ export const useOrderStore = create(
 
       getTotalPrice: () => {
         const subtotal = get().getSubtotal();
-        const surcharge = get().getAreaSurcharge() * get().getTotalQuantity();
+        const isBanner = (get().selectedService?.name || '').toLowerCase().includes('banner');
+        const surcharge = isBanner ? 0 : get().getAreaSurcharge() * get().getTotalQuantity();
         return subtotal + surcharge + get().getShippingCost();
       },
 

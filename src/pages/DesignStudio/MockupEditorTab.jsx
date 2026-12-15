@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useOrderStore } from '../../store/orderStore';
+import { useThemeStore } from '../../store/themeStore';
 import Icon from '../../components/ui/Icon';
 import { useToast } from '../../components/ui/Toast';
 import DesignUpload from '../../components/design-studio/DesignUpload';
@@ -21,7 +22,9 @@ function readPersistedMockup(uid) {
   try {
     const data = JSON.parse(localStorage.getItem(getMockupStorageKey(uid))) || null;
     if (data?.layers && Array.isArray(data.layers)) {
-      data.layers = data.layers.slice(0, MAX_DESIGNS);
+      data.layers = data.layers
+        .filter((l) => l?.image && !String(l.image).startsWith('blob:'))
+        .slice(0, MAX_DESIGNS);
     }
     return data;
   } catch {
@@ -66,8 +69,10 @@ const LAYER_DEFAULTS = {
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 
+const brokenDesignUrls = new Set();
+
 function resolveDesignUrl(url) {
-  if (!url) return null;
+  if (!url || brokenDesignUrls.has(url)) return null;
   if (url.startsWith('blob:') || url.startsWith('data:') || url.startsWith('http://') || url.startsWith('https://')) return url;
   return getImageUrl(url);
 }
@@ -104,6 +109,8 @@ function analyzeImageColors(imageUrl) {
 export default function MockupEditorTab({ userId, design, selectedColor, setSelectedColor, onDesignChange, onSwitchTab }) {
   const navigate = useNavigate();
   const toast = useToast();
+  const { theme } = useThemeStore();
+  const isLight = theme === 'light';
   const savedWorkspace = readPersistedMockup(userId);
 
   // Seed the editor with per-user saved workspace or design shared from AI Generate
@@ -191,8 +198,15 @@ export default function MockupEditorTab({ userId, design, selectedColor, setSele
     source: layers[0].source || 'upload',
     prompt: layers[0].name,
   } : null;
+  const hadLayersRef = useRef(layers.length > 0);
   useEffect(() => {
-    if (sharedDesign) onDesignChange?.(sharedDesign);
+    if (sharedDesign) {
+      hadLayersRef.current = true;
+      onDesignChange?.(sharedDesign);
+    } else if (hadLayersRef.current) {
+      hadLayersRef.current = false;
+      onDesignChange?.(null);
+    }
   }, [sharedDesign?.id, sharedDesign?.imageUrl]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Plastisol warning: count colors of the selected design when relevant.
@@ -249,7 +263,10 @@ export default function MockupEditorTab({ userId, design, selectedColor, setSele
       setShowTextPanel(false);
     };
     probe.onload = () => doAdd(probe.naturalWidth && probe.naturalHeight ? probe.naturalWidth / probe.naturalHeight : 1);
-    probe.onerror = () => doAdd(1);
+    probe.onerror = () => {
+      brokenDesignUrls.add(image);
+      toast.warning('Gambar desain gagal dimuat atau sudah tidak tersedia.');
+    };
     probe.src = image;
   };
 
@@ -321,6 +338,15 @@ export default function MockupEditorTab({ userId, design, selectedColor, setSele
       return next;
     });
     setSelectedLayerId((prev) => (prev === id ? null : prev));
+  };
+
+  const handleBrokenLayerImage = (id, brokenUrl) => {
+    if (brokenUrl) brokenDesignUrls.add(brokenUrl);
+    setLayers((prev) => prev.filter((l) => l.id !== id));
+    setSelectedLayerId((prev) => (prev === id ? null : prev));
+    if (design?.imageUrl && design.imageUrl === brokenUrl) {
+      onDesignChange?.(null);
+    }
   };
 
   const moveLayer = (id, dir) => {
@@ -835,11 +861,19 @@ export default function MockupEditorTab({ userId, design, selectedColor, setSele
       </div>
 
       {/* Stage: the 3D viewport fills it, panels float on top */}
-      <div className="relative flex-1 overflow-hidden rounded-3xl bg-[#0a060f] border border-white/10 shadow-[0_20px_60px_rgba(0,0,0,0.8)] min-h-[680px] sm:min-h-[760px] lg:min-h-[800px]">
+      <div className={`relative flex-1 overflow-hidden rounded-3xl border min-h-[680px] sm:min-h-[760px] lg:min-h-[800px] transition-colors ${
+        isLight
+          ? 'bg-gradient-to-b from-slate-100 via-slate-50 to-slate-200 border-slate-200 shadow-xl shadow-slate-900/5'
+          : 'bg-[#0a060f] border-white/10 shadow-[0_20px_60px_rgba(0,0,0,0.8)]'
+      }`}>
         {/* Background Studio Lighting & Effects */}
         <div className="absolute inset-0 pointer-events-none overflow-hidden select-none">
           {/* Radial Studio Dome Spotlight */}
-          <div className="absolute inset-0 bg-[radial-gradient(ellipse_80%_60%_at_50%_20%,rgba(168,85,247,0.18)_0%,rgba(255,59,137,0.08)_40%,rgba(10,6,15,0.95)_80%,#060309_100%)]" />
+          <div className={`absolute inset-0 ${
+            isLight
+              ? 'bg-[radial-gradient(ellipse_80%_60%_at_50%_20%,rgba(236,74,150,0.08)_0%,rgba(168,85,247,0.05)_45%,rgba(241,245,249,0.92)_85%,#e2e8f0_100%)]'
+              : 'bg-[radial-gradient(ellipse_80%_60%_at_50%_20%,rgba(168,85,247,0.18)_0%,rgba(255,59,137,0.08)_40%,rgba(10,6,15,0.95)_80%,#060309_100%)]'
+          }`} />
           
           {/* Top Beam Cone */}
           <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[600px] h-[350px] bg-gradient-to-b from-primary/20 via-purple-600/10 to-transparent blur-3xl opacity-60" />
@@ -888,15 +922,23 @@ export default function MockupEditorTab({ userId, design, selectedColor, setSele
         </div>
 
         {/* LEFT: floating collapsible panel */}
-        <div className={`absolute left-2 sm:left-3 top-14 sm:top-16 bottom-14 sm:bottom-16 z-30 rounded-2xl border border-white/15 bg-[#120a1a]/65 backdrop-blur-2xl shadow-[0_12px_40px_rgba(0,0,0,0.6)] transition-all duration-300 ${leftOpen ? 'w-[270px] sm:w-[290px] flex flex-col' : 'w-10 overflow-hidden bg-black/40 backdrop-blur-md'}`}>
+        <div className={`absolute left-2 sm:left-3 top-14 sm:top-16 bottom-14 sm:bottom-16 z-30 rounded-2xl border backdrop-blur-2xl transition-all duration-300 ${
+          isLight
+            ? 'border-slate-200 bg-white/95 text-slate-900 shadow-xl shadow-slate-900/10'
+            : 'border-white/15 bg-[#120a1a]/65 shadow-[0_12px_40px_rgba(0,0,0,0.6)]'
+        } ${leftOpen ? 'w-[270px] sm:w-[290px] flex flex-col' : 'w-10 overflow-hidden'}`}>
           {leftOpen ? (
             <>
-              <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-white/10 shrink-0 bg-white/[0.03]">
+              <div className={`flex items-center justify-between px-3.5 py-2.5 border-b shrink-0 ${
+                isLight ? 'border-slate-200 bg-slate-50' : 'border-white/10 bg-white/[0.03]'
+              }`}>
                 <div className="flex items-center gap-2">
                   <Icon name="layers" size={14} className="text-primary" />
                   <span className="text-primary text-xs font-bold tracking-[1px] uppercase">Alat &amp; Layer</span>
                 </div>
-                <button type="button" onClick={() => setLeftOpen(false)} className="flex items-center gap-1 text-white/50 hover:text-white text-xs transition-colors p-1">
+                <button type="button" onClick={() => setLeftOpen(false)} className={`flex items-center gap-1 text-xs transition-colors p-1 ${
+                  isLight ? 'text-slate-500 hover:text-slate-900' : 'text-white/50 hover:text-white'
+                }`}>
                   <Icon name="chevron-left" size={14} /> <span className="hidden sm:inline">Tutup</span>
                 </button>
               </div>
@@ -904,13 +946,15 @@ export default function MockupEditorTab({ userId, design, selectedColor, setSele
                 {/* Upload design */}
                 <div>
                   <div className="flex items-center justify-between mb-2">
-                    <label className="text-white text-xs font-semibold uppercase tracking-wider flex items-center gap-1.5">
+                    <label className={`text-xs font-semibold uppercase tracking-wider flex items-center gap-1.5 ${
+                      isLight ? 'text-slate-900' : 'text-white'
+                    }`}>
                       <Icon name="upload" size={13} className="text-primary" /> Upload File Desain
                     </label>
                     <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
                       layers.length >= MAX_DESIGNS
-                        ? 'text-amber-400 bg-amber-400/10 border-amber-400/30'
-                        : 'text-white/40 bg-white/5 border-white/10'
+                        ? 'text-amber-500 bg-amber-500/10 border-amber-400/30'
+                        : isLight ? 'text-slate-600 bg-slate-100 border-slate-200' : 'text-white/40 bg-white/5 border-white/10'
                     }`}>
                       {layers.length}/{MAX_DESIGNS} Desain
                     </span>
@@ -1036,7 +1080,12 @@ export default function MockupEditorTab({ userId, design, selectedColor, setSele
                         : 'border-white/5 bg-white/[0.02] hover:border-white/20'
                     }`}
                   >
-                    <img src={l.image} alt={l.name} className="w-9 h-9 object-contain rounded-lg bg-black/40 border border-white/5 p-0.5" />
+                    <img
+                      src={l.image}
+                      alt={l.name}
+                      onError={() => handleBrokenLayerImage(l.id, l.image)}
+                      className="w-9 h-9 object-contain rounded-lg bg-black/40 border border-white/5 p-0.5"
+                    />
                     <div className="flex-1 min-w-0">
                       <p className="text-white text-xs font-medium truncate">{l.name}</p>
                       <p className="text-white/40 text-[10px]">{l.side === 'back' ? 'Sisi Belakang' : 'Sisi Depan'}</p>
@@ -1142,14 +1191,16 @@ export default function MockupEditorTab({ userId, design, selectedColor, setSele
           <div className="absolute top-2.5 sm:top-3 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1.5" style={{ zIndex: 25 }}>
             {/* Mode Switcher: Geser Desain (Tangan) vs Putar Kaos 3D */}
             {layers.length > 0 && (
-              <div className="flex items-center gap-1 bg-black/80 backdrop-blur-md p-1 rounded-2xl border border-white/15 shadow-2xl">
+              <div className={`flex items-center gap-1 backdrop-blur-md p-1 rounded-2xl border shadow-2xl ${
+                isLight ? 'bg-white/95 border-slate-200 text-slate-700' : 'bg-black/80 border-white/15'
+              }`}>
                 <button
                   type="button"
                   onClick={() => setInteractionMode('drag')}
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all ${
                     interactionMode === 'drag'
                       ? 'bg-gradient-to-r from-primary via-[#ff58a0] to-primary text-white shadow-md scale-102'
-                      : 'text-white/60 hover:text-white hover:bg-white/10'
+                      : isLight ? 'text-slate-600 hover:text-slate-900 hover:bg-slate-100' : 'text-white/60 hover:text-white hover:bg-white/10'
                   }`}
                   title="Klik / drag di mana saja pada kaos untuk memindahkan desain langsung"
                 >
@@ -1162,7 +1213,7 @@ export default function MockupEditorTab({ userId, design, selectedColor, setSele
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all ${
                     interactionMode === 'orbit'
                       ? 'bg-gradient-to-r from-primary via-[#ff58a0] to-primary text-white shadow-md scale-102'
-                      : 'text-white/60 hover:text-white hover:bg-white/10'
+                      : isLight ? 'text-slate-600 hover:text-slate-900 hover:bg-slate-100' : 'text-white/60 hover:text-white hover:bg-white/10'
                   }`}
                   title="Drag di atas kanvas untuk memutar sudut pandang kaos 3D"
                 >
@@ -1173,12 +1224,16 @@ export default function MockupEditorTab({ userId, design, selectedColor, setSele
             )}
 
             {/* View presets + auto rotate + Zoom Controls (+ -) */}
-            <div className="flex items-center gap-1 bg-black/75 backdrop-blur-md p-1 rounded-2xl border border-white/10 shadow-xl overflow-x-auto max-w-[95vw]">
+            <div className={`flex items-center gap-1 backdrop-blur-md p-1 rounded-2xl border shadow-xl overflow-x-auto max-w-[95vw] ${
+              isLight ? 'bg-white/95 border-slate-200 text-slate-700' : 'bg-black/75 border-white/10'
+            }`}>
               {VIEW_PRESETS.map((p) => (
                 <button
                   key={p.label}
                   onClick={() => { spinYRef.current = p.angle; }}
-                  className="px-2.5 py-1 rounded-xl text-[10px] sm:text-[11px] font-medium text-white/70 hover:text-white hover:bg-white/10 transition-all whitespace-nowrap"
+                  className={`px-2.5 py-1 rounded-xl text-[10px] sm:text-[11px] font-medium transition-all whitespace-nowrap ${
+                    isLight ? 'text-slate-700 hover:text-primary hover:bg-slate-100' : 'text-white/70 hover:text-white hover:bg-white/10'
+                  }`}
                 >
                   {p.label}
                 </button>
@@ -1226,22 +1281,32 @@ export default function MockupEditorTab({ userId, design, selectedColor, setSele
         </div>
 
         {/* RIGHT: floating collapsible panel */}
-        <div className={`absolute right-2 sm:right-3 top-14 sm:top-16 bottom-14 sm:bottom-16 z-30 rounded-2xl border border-white/15 bg-[#120a1a]/65 backdrop-blur-2xl shadow-[0_12px_40px_rgba(0,0,0,0.6)] transition-all duration-300 ${rightOpen ? 'w-[280px] sm:w-[310px] flex flex-col' : 'w-10 overflow-hidden bg-black/40 backdrop-blur-md'}`}>
+        <div className={`absolute right-2 sm:right-3 top-14 sm:top-16 bottom-14 sm:bottom-16 z-30 rounded-2xl border backdrop-blur-2xl transition-all duration-300 ${
+          isLight
+            ? 'border-slate-200 bg-white/95 text-slate-900 shadow-xl shadow-slate-900/10'
+            : 'border-white/15 bg-[#120a1a]/65 shadow-[0_12px_40px_rgba(0,0,0,0.6)]'
+        } ${rightOpen ? 'w-[280px] sm:w-[310px] flex flex-col' : 'w-10 overflow-hidden'}`}>
           {rightOpen ? (
             <>
-              <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-white/10 shrink-0 bg-white/[0.03]">
+              <div className={`flex items-center justify-between px-3.5 py-2.5 border-b shrink-0 ${
+                isLight ? 'border-slate-200 bg-slate-50' : 'border-white/10 bg-white/[0.03]'
+              }`}>
                 <div className="flex items-center gap-2">
                   <Icon name="sliders" size={14} className="text-primary" />
                   <span className="text-primary text-xs font-bold tracking-[1px] uppercase">Pengaturan Kaos</span>
                 </div>
-                <button type="button" onClick={() => setRightOpen(false)} className="flex items-center gap-1 text-white/50 hover:text-white text-xs transition-colors p-1">
+                <button type="button" onClick={() => setRightOpen(false)} className={`flex items-center gap-1 text-xs transition-colors p-1 ${
+                  isLight ? 'text-slate-500 hover:text-slate-900' : 'text-white/50 hover:text-white'
+                }`}>
                   <span className="hidden sm:inline">Tutup</span> <Icon name="chevron-right" size={14} />
                 </button>
               </div>
               <div className="flex-1 overflow-y-auto p-3.5 space-y-4 scrollbar-thin">
                 {/* Warna Kaos */}
                 <div>
-                  <label className="text-white text-xs font-semibold uppercase tracking-wider mb-2 block flex items-center gap-1.5">
+                  <label className={`text-xs font-semibold uppercase tracking-wider mb-2 block flex items-center gap-1.5 ${
+                    isLight ? 'text-slate-900' : 'text-white'
+                  }`}>
                     <Icon name="palette" size={13} className="text-primary" /> Warna Bahan Kaos
                   </label>
                   <div className="grid grid-cols-4 gap-2">
@@ -1310,8 +1375,10 @@ export default function MockupEditorTab({ userId, design, selectedColor, setSele
 
                 {/* Jenis Cetak / Sablon */}
                 <div>
-                  <label className="text-white text-xs font-semibold uppercase tracking-wider mb-2 block flex items-center gap-1.5">
-                    <Icon name="tag" size={13} className="text-purple-400" /> Jenis Cetak / Sablon
+                  <label className={`text-xs font-semibold uppercase tracking-wider mb-2 block flex items-center gap-1.5 ${
+                    isLight ? 'text-slate-900' : 'text-white'
+                  }`}>
+                    <Icon name="tag" size={13} className="text-purple-500" /> Jenis Cetak / Sablon
                   </label>
                   <div className="space-y-1.5">
                     {PRINT_TYPES.map((p) => (
@@ -1320,14 +1387,14 @@ export default function MockupEditorTab({ userId, design, selectedColor, setSele
                         onClick={() => setPrintType(p.id)}
                         className={`w-full text-left rounded-xl p-3 border transition-all ${
                           printType === p.id
-                            ? 'border-primary bg-primary/10 shadow-sm'
-                            : 'border-white/10 bg-white/[0.02] hover:border-white/20'
+                            ? (isLight ? 'border-primary bg-pink-50 shadow-sm' : 'border-primary bg-primary/10 shadow-sm')
+                            : (isLight ? 'border-slate-200 bg-slate-50 hover:border-slate-300' : 'border-white/10 bg-white/[0.02] hover:border-white/20')
                         }`}
                       >
-                        <p className={`text-xs font-semibold ${printType === p.id ? 'text-primary' : 'text-white'}`}>
+                        <p className={`text-xs font-semibold ${printType === p.id ? 'text-primary' : isLight ? 'text-slate-900' : 'text-white'}`}>
                           {p.label}
                         </p>
-                        <p className="text-white/50 text-[10px] mt-0.5 leading-snug">{p.desc}</p>
+                        <p className={`text-[10px] mt-0.5 leading-snug ${isLight ? 'text-slate-600' : 'text-white/50'}`}>{p.desc}</p>
                       </button>
                     ))}
                   </div>
@@ -1536,7 +1603,11 @@ export default function MockupEditorTab({ userId, design, selectedColor, setSele
         </div>
 
         {/* Floating bottom action bar (compact & sleek) */}
-        <div className="absolute bottom-2.5 sm:bottom-3 left-1/2 -translate-x-1/2 z-40 flex items-center gap-1.5 bg-[#120a1a]/85 backdrop-blur-2xl p-1 sm:p-1.5 rounded-xl border border-white/15 shadow-[0_8px_30px_rgba(0,0,0,0.6)] max-w-[95vw]">
+        <div className={`absolute bottom-2.5 sm:bottom-3 left-1/2 -translate-x-1/2 z-40 flex items-center gap-1.5 backdrop-blur-2xl p-1 sm:p-1.5 rounded-xl border max-w-[95vw] ${
+          isLight
+            ? 'bg-white/95 border-slate-200 shadow-lg text-slate-900'
+            : 'bg-[#120a1a]/85 border-white/15 shadow-[0_8px_30px_rgba(0,0,0,0.6)]'
+        }`}>
           <button
             type="button"
             onClick={handleSaveDesign}

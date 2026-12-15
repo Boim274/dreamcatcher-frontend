@@ -3,7 +3,9 @@ import { createPortal } from 'react-dom';
 import { toPng } from 'html-to-image';
 import { Download, Printer, X, FileText, Loader2 } from 'lucide-react';
 import { useToast } from '../ui/Toast';
+import { useThemeStore } from '../../store/themeStore';
 import { RECEIPT_FONTS_BASE64 } from '../../utils/receiptFontsBase64';
+import { groupOrderItems } from '../../utils/orderReceiptHelper';
 
 const ROMAN_MONTHS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
 const INDONESIAN_MONTHS = [
@@ -81,108 +83,8 @@ function formatIndoDatePadded(dateInput) {
   return `${day} ${INDONESIAN_MONTHS[d.getMonth()]} ${d.getFullYear()}`;
 }
 
-function extractMaterial(item, orderNotes = '') {
-  const sources = [item?.variant_label || '', orderNotes || ''];
-  for (const src of sources) {
-    const bahanMatch = src.match(/Bahan:\s*([^·,\n]+)/i);
-    if (bahanMatch) return bahanMatch[1].trim();
-    const combedMatch = src.match(/(Cotton Combed\s*\d*s)/i);
-    if (combedMatch) return combedMatch[1].trim();
-  }
-  return '';
-}
-
-function getSleeveShort(shirtModel = '') {
-  const lower = shirtModel.toLowerCase();
-  if (lower.includes('panjang')) return 'Panjang';
-  if (lower.includes('pendek')) return 'Pendek';
-  return '';
-}
-
 function buildKwitansiGroups(order) {
-  const items = order?.items || [];
-  if (!items.length) return [];
-
-  const groupMap = new Map();
-
-  items.forEach((item) => {
-    const serviceName = item.service?.name || item.product?.name || item.product_name || 'Sablon Kaos';
-    const shirtModel = item.shirt_model || '';
-    const color = item.selected_color || '';
-    const sablonType = item.sablon_type || '';
-    const material = extractMaterial(item, order?.notes || '');
-
-    const groupKey = `${item.service_id || ''}|${item.product_id || ''}|${shirtModel}|${color}|${sablonType}|${material}|${serviceName}`;
-    if (!groupMap.has(groupKey)) {
-      groupMap.set(groupKey, {
-        serviceName,
-        shirtModel,
-        color,
-        sablonType,
-        material,
-        printAreas: new Set(),
-        sizes: new Map(),
-      });
-    }
-
-    const grp = groupMap.get(groupKey);
-    if (item.print_area) {
-      grp.printAreas.add(item.print_area);
-    }
-
-    const sizeKey = item.size || item.variant_label || 'Standar';
-    const qty = Number(item.quantity || 0);
-    const sub = Number(item.subtotal || Number(item.unit_price || 0) * qty);
-
-    if (!grp.sizes.has(sizeKey)) {
-      grp.sizes.set(sizeKey, {
-        size: sizeKey,
-        qty,
-        subtotal: sub,
-      });
-    } else {
-      const existing = grp.sizes.get(sizeKey);
-      // Items with the same size in multiple print areas represent the same physical shirts
-      existing.qty = Math.max(existing.qty, qty);
-      existing.subtotal += sub;
-    }
-  });
-
-  return Array.from(groupMap.values()).map((grp) => {
-    const sleeveShort = getSleeveShort(grp.shirtModel);
-    const areaCount = grp.printAreas.size;
-    const isKaos = grp.serviceName.toLowerCase().includes('kaos') || Boolean(grp.shirtModel) || Boolean(grp.sablonType);
-
-    let title = grp.serviceName;
-    if (isKaos) {
-      const matPart = grp.material || 'Cotton Combed';
-      const parts = [`Kaos ${matPart}`];
-      if (sleeveShort) parts.push(sleeveShort);
-      if (grp.color) parts.push(grp.color.toUpperCase());
-      const baseTitle = parts.join(' . ');
-      const sablonPart = grp.sablonType
-        ? ` + Sablon ${grp.sablonType}${areaCount > 0 ? ` (${areaCount} Sisi)` : ''}`
-        : '';
-      title = `${baseTitle}${sablonPart}`;
-    }
-
-    const rows = Array.from(grp.sizes.values()).map((r) => ({
-      label: sleeveShort ? `Size ${r.size} ( ${sleeveShort} )` : `Size ${r.size}`,
-      qty: r.qty,
-      unitPrice: r.qty > 0 ? Math.round(r.subtotal / r.qty) : 0,
-      subtotal: r.subtotal,
-    }));
-
-    const groupQty = rows.reduce((sum, r) => sum + r.qty, 0);
-    const groupSubtotal = rows.reduce((sum, r) => sum + r.subtotal, 0);
-
-    return {
-      title,
-      rows,
-      groupQty,
-      groupSubtotal,
-    };
-  });
+  return groupOrderItems(order?.items || [], order?.notes || '');
 }
 
 export default function OrderKwitansi({
@@ -194,6 +96,8 @@ export default function OrderKwitansi({
   const toast = useToast();
   const sheetRef = useRef(null);
   const [downloading, setDownloading] = useState(false);
+  const { theme } = useThemeStore();
+  const isLight = theme === 'light';
 
   if (!order) return null;
 
@@ -402,7 +306,7 @@ export default function OrderKwitansi({
               <table className="w-full border-collapse" style={{ fontSize: '12.5px' }}>
                 <tbody>
                   {groups.map((group, gIdx) => (
-                    <FragmentGroup key={gIdx} group={group} isLast={gIdx === groups.length - 1} />
+                    <FragmentGroup key={gIdx} group={group} showGroupSubtotal={groups.length > 1} />
                   ))}
 
                   {/* GRAND TOTAL ROW */}
@@ -419,7 +323,7 @@ export default function OrderKwitansi({
                       {totalQty}
                     </td>
                     <td colSpan={3} className="py-1.5 font-semibold text-left" style={{ fontSize: '12.5px' }}>
-                      Pcs
+                      {groups.length > 0 && groups.every((g) => g.isBanner) ? 'Banner' : groups.some((g) => g.isBanner) ? 'Item' : 'Pcs'}
                     </td>
                     <td className="py-1.5 text-center font-bold" style={{ fontSize: '13px' }}>
                       Rp
@@ -540,19 +444,25 @@ export default function OrderKwitansi({
       >
         <div className="relative w-full max-w-[870px] my-auto space-y-3 pb-8">
           {/* Modal Toolbar */}
-          <div className="no-print bg-[#1a1222] border border-white/15 p-3.5 sm:p-4 rounded-2xl flex flex-wrap items-center justify-between gap-3 shadow-2xl">
+          <div className={`no-print border p-3.5 sm:p-4 rounded-2xl flex flex-wrap items-center justify-between gap-3 shadow-2xl ${
+            isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#1a1222] border-white/15 text-white'
+          }`}>
             <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-primary/20 border border-primary/30 flex items-center justify-center text-primary">
+              <div className="w-9 h-9 rounded-xl bg-primary/15 border border-primary/30 flex items-center justify-center text-primary">
                 <FileText size={18} />
               </div>
               <div>
                 <h3
-                  className="font-heading text-sm sm:text-base text-white tracking-wider"
+                  className={`font-heading text-sm sm:text-base tracking-wider ${
+                    isLight ? 'text-slate-900' : 'text-white'
+                  }`}
                   style={{ fontFamily: "'Bebas Neue', 'Poppins', sans-serif" }}
                 >
                   {language === 'en' ? 'OFFICIAL KWITANSI / RECEIPT' : 'KWITANSI RESMI PEMESANAN'}
                 </h3>
-                <p className="text-[10px] text-gray-400 font-semibold tracking-wide">
+                <p className={`text-[10px] font-semibold tracking-wide ${
+                  isLight ? 'text-slate-500' : 'text-gray-400'
+                }`}>
                   {kwitansiNumber} · {order.order_code}
                 </p>
               </div>
@@ -572,7 +482,11 @@ export default function OrderKwitansi({
               <button
                 type="button"
                 onClick={handlePrint}
-                className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold flex items-center gap-1.5 border border-white/10 cursor-pointer min-h-[38px]"
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border cursor-pointer min-h-[38px] transition-colors ${
+                  isLight
+                    ? 'bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-200'
+                    : 'bg-white/10 hover:bg-white/20 text-white border-white/10'
+                }`}
               >
                 <Printer size={14} className="text-primary" />
                 <span>{language === 'en' ? 'Print / PDF' : 'Cetak / PDF'}</span>
@@ -582,7 +496,11 @@ export default function OrderKwitansi({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center border border-white/10 cursor-pointer"
+                  className={`w-9 h-9 rounded-full flex items-center justify-center border cursor-pointer transition-colors ${
+                    isLight
+                      ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
+                      : 'bg-white/10 hover:bg-white/20 text-white border-white/10'
+                  }`}
                   title={language === 'en' ? 'Close' : 'Tutup'}
                 >
                   <X size={17} />
@@ -602,7 +520,7 @@ export default function OrderKwitansi({
   return kwitansiSheet;
 }
 
-function FragmentGroup({ group }) {
+function FragmentGroup({ group, showGroupSubtotal = false }) {
   return (
     <>
       <tr>
@@ -634,7 +552,15 @@ function FragmentGroup({ group }) {
         <td className="py-1 pr-2 text-right font-medium tabular-nums" style={{ fontSize: '12.5px' }}>
           {group.groupQty}
         </td>
-        <td colSpan={5} />
+        <td colSpan={4} />
+        <td className="py-1 text-right pr-2 tabular-nums font-semibold" style={{ fontSize: '12.5px' }}>
+          {showGroupSubtotal ? (
+            <span className="inline-flex items-center justify-between w-full max-w-[115px]">
+              <span>Rp</span>
+              <span>{formatNumberDot(group.groupSubtotal)}</span>
+            </span>
+          ) : null}
+        </td>
       </tr>
     </>
   );

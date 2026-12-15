@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import api from '../services/api';
+import { orderService } from '../services/orderService';
 import Navbar from '../components/common/Navbar';
 import Footer from '../components/common/Footer';
 import ScrollToTop from '../components/common/ScrollToTop';
@@ -13,8 +14,9 @@ import { useAuthStore } from '../store/authStore';
 import { useThemeStore } from '../store/themeStore';
 import { formatRupiah } from '../utils/formatRupiah';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
+import { getImageUrl } from '../utils/getImageUrl';
 import {
-  Trash2, Minus, Plus, ShoppingBag, ChevronLeft,
+  Trash2, Minus, Plus, ShoppingBag, ChevronLeft, Sparkles,
   User, Mail, Phone, MapPin, Truck, FileText, MessageCircle
 } from 'lucide-react';
 import { getWhatsAppUrl } from '../constants/whatsapp';
@@ -42,37 +44,114 @@ export default function CartPage() {
   const [submitting, setSubmitting] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
 
+  useEffect(() => {
+    if (user) {
+      setCustomerData((prev) => ({
+        ...prev,
+        customer_name: user.name || prev.customer_name,
+        customer_email: user.email || prev.customer_email,
+        phone: user.phone || prev.phone,
+        address: prev.address || user.address || '',
+      }));
+    }
+  }, [user]);
+
   const subtotal = getSubtotal();
   const shipping = customerData.delivery_method === 'delivery' ? 15000 : 0;
   const total = subtotal + shipping;
+  const estimatedDp = Math.round(total * 0.5);
+  const hasCustomOrders = items.some((i) => i.kind === 'custom_order');
 
   const handleSubmit = async () => {
-    if (!customerData.customer_name || !customerData.customer_email || !customerData.phone) {
-      toast.warning(isEn ? 'Please complete buyer details' : 'Lengkapi data pembeli');
+    if (!customerData.customer_name || !customerData.phone) {
+      toast.warning(isEn ? 'Please complete buyer details' : 'Lengkapi nama dan nomor HP pembeli');
       return;
     }
-    if (customerData.delivery_method === 'delivery' && !customerData.address) {
+    if (!hasCustomOrders && !customerData.customer_email) {
+      toast.warning(isEn ? 'Please complete buyer email' : 'Lengkapi email pembeli');
+      return;
+    }
+    if (customerData.delivery_method === 'delivery' && !customerData.address?.trim()) {
       toast.warning(isEn ? 'Please fill in shipping address' : 'Isi alamat pengiriman');
       return;
     }
 
     setSubmitting(true);
     try {
-      const payload = {
-        ...customerData,
-        items: items.map((i) => ({
-          product_id: i.product.id,
-          quantity: i.quantity,
-          size: i.size || null,
-          color: i.color || null,
-        })),
-      };
-      const res = await api.post('/product-orders', payload);
+      let orderCode;
+
+      if (hasCustomOrders) {
+        const mergedItems = [];
+        const notesParts = [];
+
+        items.forEach((item, idx) => {
+          if (item.kind === 'custom_order') {
+            notesParts.push(`[${idx + 1}] ${item.title}: ${item.configSummary || ''}`);
+            (item.orderItemsPayload || []).forEach((line) => mergedItems.push(line));
+          } else {
+            const varParts = [];
+            if (item.size) varParts.push(`Size: ${item.size}`);
+            if (item.color) varParts.push(`Warna: ${item.color}`);
+            notesParts.push(`[${idx + 1}] ${item.product.name} (${item.quantity} pcs)`);
+            mergedItems.push({
+              service_id: null,
+              product_id: item.product.id,
+              product_name: item.product.name,
+              shirt_model: null,
+              variant_label: varParts.join(', ') || null,
+              size: item.size || null,
+              quantity: item.quantity,
+              unit_price: parseFloat(item.product.base_price) || 0,
+              selected_color: item.color || null,
+              sablon_type: null,
+              print_area: null,
+              print_size: null,
+              design_type: null,
+              design_id: null,
+              design_notes: null,
+            });
+          }
+        });
+
+        const combinedNotes = [customerData.notes?.trim(), ...notesParts].filter(Boolean).join(' || ');
+        const res = await orderService.create({
+          customer_name: customerData.customer_name.trim(),
+          customer_email: customerData.customer_email?.trim() || null,
+          phone: customerData.phone.trim(),
+          address:
+            customerData.address?.trim() ||
+            (customerData.delivery_method === 'pickup' ? (isEn ? 'Store Pickup' : 'Ambil di toko') : ''),
+          delivery_method: customerData.delivery_method,
+          description: customerData.notes?.trim() || null,
+          notes: combinedNotes || null,
+          items: mergedItems,
+        });
+        orderCode = res.order?.order_code || res.order_code;
+      } else {
+        const payload = {
+          ...customerData,
+          items: items.map((i) => ({
+            product_id: i.product.id,
+            quantity: i.quantity,
+            size: i.size || null,
+            color: i.color || null,
+          })),
+        };
+        const res = await api.post('/product-orders', payload);
+        orderCode = res.data?.order?.order_code;
+      }
+
       clearCart();
       toast.success(isEn ? 'Order created successfully!' : 'Pesanan berhasil dibuat!');
-      navigate(`/pesan/pembayaran/${res.data.order.order_code}`);
+      navigate(`/pesan/pembayaran/${orderCode}`);
     } catch (err) {
-      toast.error(err.response?.data?.message || (isEn ? 'Failed to create order' : 'Gagal membuat pesanan'));
+      const errs = err.response?.data?.errors;
+      if (errs) {
+        const firstMsg = Object.values(errs).flat()[0];
+        toast.error(firstMsg || (isEn ? 'Validation failed' : 'Validasi gagal'));
+      } else {
+        toast.error(err.response?.data?.message || (isEn ? 'Failed to create order' : 'Gagal membuat pesanan'));
+      }
     } finally {
       setSubmitting(false);
       setShowConfirm(false);
@@ -81,18 +160,24 @@ export default function CartPage() {
 
   const confirmMessage = (
     <div className="text-left space-y-3">
-      <div className="space-y-1 text-[13px]">
-        {items.map((item, i) => (
-          <div key={i} className="flex justify-between">
-            <span className="text-white">{td(item.product.name)} x{item.quantity}</span>
-            <span className="text-primary">{formatRupiah(parseFloat(item.product.base_price) * item.quantity)}</span>
-          </div>
-        ))}
+      <div className="space-y-1.5 text-[13px]">
+        {items.map((item, i) => {
+          const isCustom = item.kind === 'custom_order';
+          const title = isCustom ? td(item.title) : td(item.product.name);
+          const itemTotal = isCustom ? Number(item.subtotal || 0) : parseFloat(item.product.base_price) * item.quantity;
+          return (
+            <div key={i} className="flex justify-between gap-2">
+              <span className="text-white truncate">{title} ({item.quantity} {item.isBanner ? 'banner' : 'pcs'})</span>
+              <span className="text-primary shrink-0">{formatRupiah(itemTotal)}</span>
+            </div>
+          );
+        })}
       </div>
       <div className="border-t border-border pt-3 space-y-1 text-[13px]">
         <div className="flex justify-between"><span className="text-gray">{t('cart.subtotal', 'Subtotal')}</span><span className="text-white">{formatRupiah(subtotal)}</span></div>
         <div className="flex justify-between"><span className="text-gray">{t('cart.shippingFee', 'Ongkir')}</span><span className="text-white">{shipping > 0 ? formatRupiah(shipping) : (isEn ? 'Free' : 'Gratis')}</span></div>
         <div className="flex justify-between border-t border-border pt-2"><span className="text-white font-bold">{t('cart.total', 'Total')}</span><span className="text-primary font-bold">{formatRupiah(total)}</span></div>
+        <div className="flex justify-between text-xs pt-1"><span className="text-emerald-400">{isEn ? 'Min. 50% DP:' : 'DP Minimum (50%):'}</span><span className="text-emerald-400 font-bold">{formatRupiah(estimatedDp)}</span></div>
       </div>
     </div>
   );
@@ -166,91 +251,200 @@ export default function CartPage() {
             {/* Items Column */}
             <div className="lg:col-span-2 space-y-4">
               <ScrollReveal>
-                {items.map((item, index) => {
-                  const itemSubtotal = parseFloat(item.product.base_price) * item.quantity;
-                  return (
-                    <div
-                      key={index}
-                      className={`rounded-2xl p-4 sm:p-5 flex gap-3.5 sm:gap-4 items-start sm:items-center border transition-all ${
-                        isLight ? 'bg-white border-slate-200/90 shadow-sm' : 'glass-card border-white/10'
-                      }`}
-                    >
-                      <Link to={`/produk/${item.product.id}`} className="w-18 h-18 sm:w-20 sm:h-20 bg-black/40 border border-white/10 rounded-xl overflow-hidden shrink-0 block">
-                        <OptimizedImage
-                          src={item.product.images?.[0]?.image_url}
-                          thumbnailSrc={item.product.images?.[0]?.thumbnail_url}
-                          variant="thumbnail"
-                          alt={item.product.name}
-                          containerClassName="w-full h-full"
-                          className="w-full h-full object-cover"
-                        />
-                      </Link>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <Link to={`/produk/${item.product.id}`} className={`font-bold hover:text-primary transition-colors text-sm sm:text-base truncate block ${
-                              isLight ? 'text-slate-900' : 'text-white'
+                <div className="space-y-4">
+                  {items.map((item, index) => {
+                    if (item.kind === 'custom_order') {
+                      const specs = item.specs || {};
+                      return (
+                        <div
+                          key={item.cartId || index}
+                          className={`rounded-2xl p-4 sm:p-5 flex gap-3.5 sm:gap-4 items-start border transition-all ${
+                            isLight ? 'bg-white border-slate-200/90 shadow-sm' : 'glass-card border-white/10'
+                          }`}
+                        >
+                          <div className={`w-18 h-18 sm:w-20 sm:h-20 rounded-xl border overflow-hidden shrink-0 flex items-center justify-center ${
+                            isLight ? 'bg-slate-100 border-slate-200' : 'bg-black/40 border-white/10'
+                          }`}>
+                            {item.thumbnailUrl ? (
+                              <img src={getImageUrl(item.thumbnailUrl)} alt={item.title} className="w-full h-full object-contain p-1" />
+                            ) : (
+                              <Sparkles size={24} className="text-primary" />
+                            )}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-primary/15 border border-primary/25 text-primary text-[10px] font-bold uppercase tracking-wider mb-1">
+                                  {td(item.serviceName || 'Custom Order')}
+                                </span>
+                                <p className={`font-bold text-sm sm:text-base truncate ${isLight ? 'text-slate-900' : 'text-white'}`}>
+                                  {td(item.title)}
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => removeItem(index)}
+                                className="p-1.5 rounded-xl hover:bg-rose-500/20 text-gray-400 hover:text-rose-500 transition-colors shrink-0 cursor-pointer"
+                                title={isEn ? 'Remove' : 'Hapus'}
+                              >
+                                <Trash2 size={16} />
+                              </button>
+                            </div>
+
+                            {/* Clean specs tags */}
+                            <div className="flex flex-wrap gap-1.5 mt-2">
+                              {item.isBanner ? (
+                                <>
+                                  {specs.material && (
+                                    <span className={`text-[11px] px-2 py-0.5 rounded-md border ${isLight ? 'bg-slate-50 border-slate-200 text-slate-700' : 'bg-white/5 border-white/10 text-zinc-300'}`}>
+                                      {specs.material}
+                                    </span>
+                                  )}
+                                  {specs.dimensions && (
+                                    <span className={`text-[11px] px-2 py-0.5 rounded-md border ${isLight ? 'bg-slate-50 border-slate-200 text-slate-700' : 'bg-white/5 border-white/10 text-zinc-300'}`}>
+                                      {specs.dimensions}
+                                    </span>
+                                  )}
+                                  {specs.orientation && (
+                                    <span className={`text-[11px] px-2 py-0.5 rounded-md border ${isLight ? 'bg-slate-50 border-slate-200 text-slate-700' : 'bg-white/5 border-white/10 text-zinc-300'}`}>
+                                      {specs.orientation}
+                                    </span>
+                                  )}
+                                </>
+                              ) : (
+                                <>
+                                  {specs.color && (
+                                    <span className={`text-[11px] px-2 py-0.5 rounded-md border ${isLight ? 'bg-slate-50 border-slate-200 text-slate-700' : 'bg-white/5 border-white/10 text-zinc-300'}`}>
+                                      {isEn ? 'Color:' : 'Warna:'} {td(specs.color)}
+                                    </span>
+                                  )}
+                                  {specs.sablonType && (
+                                    <span className={`text-[11px] px-2 py-0.5 rounded-md border ${isLight ? 'bg-slate-50 border-slate-200 text-slate-700' : 'bg-white/5 border-white/10 text-zinc-300'}`}>
+                                      {specs.sablonType}
+                                    </span>
+                                  )}
+                                  {specs.material && (
+                                    <span className={`text-[11px] px-2 py-0.5 rounded-md border ${isLight ? 'bg-slate-50 border-slate-200 text-slate-700' : 'bg-white/5 border-white/10 text-zinc-300'}`}>
+                                      {specs.material}
+                                    </span>
+                                  )}
+                                  {specs.breakdown?.map((b) => (
+                                    <span key={b.size} className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-primary/10 border border-primary/20 text-primary">
+                                      {b.size}: {b.qty} pcs
+                                    </span>
+                                  ))}
+                                </>
+                              )}
+                            </div>
+
+                            <div className={`flex items-center justify-between mt-3 pt-2 border-t ${
+                              isLight ? 'border-slate-100' : 'border-white/5'
                             }`}>
-                              {td(item.product.name)}
-                            </Link>
-                            <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-1">
-                              {item.size && <span className={`text-xs ${isLight ? 'text-slate-500' : 'text-gray-400'}`}>{isEn ? 'Size' : 'Ukuran'}: <strong className={isLight ? 'text-slate-800' : 'text-white'}>{item.size}</strong></span>}
-                              {item.color && <span className={`text-xs ${isLight ? 'text-slate-500' : 'text-gray-400'}`}>{isEn ? 'Color' : 'Warna'}: <strong className={isLight ? 'text-slate-800' : 'text-white'}>{td(item.color)}</strong></span>}
+                              <span className={`text-xs font-medium ${isLight ? 'text-slate-500' : 'text-gray-400'}`}>
+                                {isEn ? 'Quantity:' : 'Jumlah:'} <strong className={isLight ? 'text-slate-800' : 'text-white'}>{item.quantity} {item.isBanner ? 'banner' : 'pcs'}</strong>
+                              </span>
+                              <p className="text-primary font-bold text-sm sm:text-base">{formatRupiah(item.subtotal)}</p>
                             </div>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => removeItem(index)}
-                            className="p-1.5 rounded-xl hover:bg-rose-500/20 text-gray-400 hover:text-rose-500 transition-colors shrink-0 cursor-pointer"
-                            title={isEn ? 'Remove' : 'Hapus'}
-                          >
-                            <Trash2 size={16} />
-                          </button>
                         </div>
-                        <div className={`flex items-center justify-between mt-3 pt-2 border-t ${
-                          isLight ? 'border-slate-100' : 'border-white/5'
-                        }`}>
-                          <div className="flex items-center gap-1.5">
+                      );
+                    }
+
+                    const itemSubtotal = parseFloat(item.product.base_price) * item.quantity;
+                    return (
+                      <div
+                        key={index}
+                        className={`rounded-2xl p-4 sm:p-5 flex gap-3.5 sm:gap-4 items-start sm:items-center border transition-all ${
+                          isLight ? 'bg-white border-slate-200/90 shadow-sm' : 'glass-card border-white/10'
+                        }`}
+                      >
+                        <Link to={`/produk/${item.product.id}`} className="w-18 h-18 sm:w-20 sm:h-20 bg-black/40 border border-white/10 rounded-xl overflow-hidden shrink-0 block">
+                          <OptimizedImage
+                            src={item.product.images?.[0]?.image_url}
+                            thumbnailSrc={item.product.images?.[0]?.thumbnail_url}
+                            variant="thumbnail"
+                            alt={item.product.name}
+                            containerClassName="w-full h-full"
+                            className="w-full h-full object-cover"
+                          />
+                        </Link>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <Link to={`/produk/${item.product.id}`} className={`font-bold hover:text-primary transition-colors text-sm sm:text-base truncate block ${
+                                isLight ? 'text-slate-900' : 'text-white'
+                              }`}>
+                                {td(item.product.name)}
+                              </Link>
+                              <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-1">
+                                {item.size && <span className={`text-xs ${isLight ? 'text-slate-500' : 'text-gray-400'}`}>{isEn ? 'Size' : 'Ukuran'}: <strong className={isLight ? 'text-slate-800' : 'text-white'}>{item.size}</strong></span>}
+                                {item.color && <span className={`text-xs ${isLight ? 'text-slate-500' : 'text-gray-400'}`}>{isEn ? 'Color' : 'Warna'}: <strong className={isLight ? 'text-slate-800' : 'text-white'}>{td(item.color)}</strong></span>}
+                              </div>
+                            </div>
                             <button
                               type="button"
-                              onClick={() => updateQuantity(index, item.quantity - 1)}
-                              className={`w-7 h-7 flex items-center justify-center border rounded-lg transition-colors cursor-pointer ${
-                                isLight ? 'border-slate-200 hover:bg-slate-100 text-slate-700' : 'border-white/10 hover:border-primary text-white'
-                              }`}
+                              onClick={() => removeItem(index)}
+                              className="p-1.5 rounded-xl hover:bg-rose-500/20 text-gray-400 hover:text-rose-500 transition-colors shrink-0 cursor-pointer"
+                              title={isEn ? 'Remove' : 'Hapus'}
                             >
-                              <Minus size={12} />
-                            </button>
-                            <span className={`w-8 text-center text-sm font-bold ${isLight ? 'text-slate-900' : 'text-white'}`}>{item.quantity}</span>
-                            <button
-                              type="button"
-                              onClick={() => updateQuantity(index, item.quantity + 1)}
-                              className={`w-7 h-7 flex items-center justify-center border rounded-lg transition-colors cursor-pointer ${
-                                isLight ? 'border-slate-200 hover:bg-slate-100 text-slate-700' : 'border-white/10 hover:border-primary text-white'
-                              }`}
-                            >
-                              <Plus size={12} />
+                              <Trash2 size={16} />
                             </button>
                           </div>
-                          <div className="text-right">
-                            <p className={`text-[11px] ${isLight ? 'text-slate-500' : 'text-gray-400'}`}>{formatRupiah(item.product.base_price)} /pcs</p>
-                            <p className="text-primary font-bold text-sm sm:text-base">{formatRupiah(itemSubtotal)}</p>
+                          <div className={`flex items-center justify-between mt-3 pt-2 border-t ${
+                            isLight ? 'border-slate-100' : 'border-white/5'
+                          }`}>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => updateQuantity(index, item.quantity - 1)}
+                                className={`w-7 h-7 flex items-center justify-center border rounded-lg transition-colors cursor-pointer ${
+                                  isLight ? 'border-slate-200 hover:bg-slate-100 text-slate-700' : 'border-white/10 hover:border-primary text-white'
+                                }`}
+                              >
+                                <Minus size={12} />
+                              </button>
+                              <span className={`w-8 text-center text-sm font-bold ${isLight ? 'text-slate-900' : 'text-white'}`}>{item.quantity}</span>
+                              <button
+                                type="button"
+                                onClick={() => updateQuantity(index, item.quantity + 1)}
+                                className={`w-7 h-7 flex items-center justify-center border rounded-lg transition-colors cursor-pointer ${
+                                  isLight ? 'border-slate-200 hover:bg-slate-100 text-slate-700' : 'border-white/10 hover:border-primary text-white'
+                                }`}
+                              >
+                                <Plus size={12} />
+                              </button>
+                            </div>
+                            <div className="text-right">
+                              <p className={`text-[11px] ${isLight ? 'text-slate-500' : 'text-gray-400'}`}>{formatRupiah(item.product.base_price)} /pcs</p>
+                              <p className="text-primary font-bold text-sm sm:text-base">{formatRupiah(itemSubtotal)}</p>
+                            </div>
                           </div>
                         </div>
                       </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
               </ScrollReveal>
 
               <ScrollReveal>
-                <Link
-                  to="/produk"
-                  className={`inline-flex items-center gap-2 transition-colors text-xs font-semibold mt-4 ${
-                    isLight ? 'text-slate-600 hover:text-primary' : 'text-gray-400 hover:text-white'
-                  }`}
-                >
-                  <ChevronLeft size={16} /> {isEn ? 'Continue Shopping Other Products' : 'Lanjut Belanja Produk Lain'}
-                </Link>
+                <div className="flex flex-wrap items-center gap-4 mt-4">
+                  <Link
+                    to="/layanan"
+                    className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border text-xs font-bold transition-colors ${
+                      isLight ? 'bg-white border-primary/40 text-primary hover:bg-primary/5' : 'bg-primary/10 border-primary/30 text-primary hover:bg-primary/20'
+                    }`}
+                  >
+                    <Plus size={14} /> {isEn ? 'Add Custom Service (Shirt / Banner)' : 'Tambah Layanan Custom (Kaos / Banner)'}
+                  </Link>
+                  <Link
+                    to="/produk"
+                    className={`inline-flex items-center gap-2 transition-colors text-xs font-semibold ${
+                      isLight ? 'text-slate-600 hover:text-primary' : 'text-gray-400 hover:text-white'
+                    }`}
+                  >
+                    <ChevronLeft size={16} /> {isEn ? 'Continue Shopping Other Products' : 'Lanjut Belanja Produk Katalog'}
+                  </Link>
+                </div>
               </ScrollReveal>
             </div>
 
@@ -389,15 +583,23 @@ export default function CartPage() {
                         <span className={`font-bold text-sm ${isLight ? 'text-slate-900' : 'text-white'}`}>{t('cart.total', 'Total')}</span>
                         <span className="text-primary font-heading text-xl tracking-wide">{formatRupiah(total)}</span>
                       </div>
+                      <div className={`rounded-xl p-2.5 border text-[11px] flex justify-between items-center ${
+                        isLight ? 'bg-primary/5 border-primary/20 text-slate-700' : 'bg-primary/10 border-primary/25 text-zinc-200'
+                      }`}>
+                        <span className="font-semibold text-primary">{isEn ? 'DP Option (50%):' : 'Opsi Bayar DP (50%):'}</span>
+                        <span className="font-bold text-primary">{formatRupiah(estimatedDp)}</span>
+                      </div>
                     </div>
 
                     <button
                       type="button"
                       onClick={() => setShowConfirm(true)}
                       disabled={submitting}
-                      className="w-full btn-gradient-primary py-3.5 rounded-2xl text-xs uppercase tracking-wider font-bold shadow-lg shadow-primary/25 disabled:opacity-50"
+                      className="w-full btn-gradient-primary py-3.5 rounded-2xl text-xs uppercase tracking-wider font-bold shadow-lg shadow-primary/25 disabled:opacity-50 cursor-pointer"
                     >
-                      {submitting ? (isEn ? 'Processing...' : 'Memproses...') : t('cart.proceedPayment', 'Lanjut ke Pembayaran')}
+                      {submitting
+                        ? (isEn ? 'Processing...' : 'Memproses...')
+                        : (isEn ? 'Checkout & Pay DP / Full' : 'Checkout & Bayar DP / Lunas')}
                     </button>
 
                     <a

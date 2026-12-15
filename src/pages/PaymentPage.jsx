@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
 import api from '../services/api';
 import { orderService } from '../services/orderService';
 import {
   CreditCard, Upload, CheckCircle, AlertCircle, Phone, MapPin,
   Wallet, ArrowRight, Copy, Clock, Banknote, QrCode, Building2,
-  CircleDollarSign, FileText, BadgeCheck, XCircle, Receipt
+  CircleDollarSign, FileText, BadgeCheck, XCircle, Receipt, X
 } from 'lucide-react';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { StatusBadge } from '../components/common/StatusBadge';
@@ -40,6 +41,8 @@ export default function PaymentPage() {
   const [copiedAccount, setCopiedAccount] = useState(null);
   const [showReceiptModal, setShowReceiptModal] = useState(false);
   const [showKwitansiModal, setShowKwitansiModal] = useState(false);
+  const [paymentModalStage, setPaymentModalStage] = useState(null); // null | 'completed' | 'receipt'
+  const [lastSubmittedPayment, setLastSubmittedPayment] = useState(null);
 
   const PAYMENT_TYPES = [
     { id: 'dp', label: isEn ? 'Pay DP (50%)' : 'Bayar DP (50%)', desc: isEn ? 'Pay 50% deposit, settle remaining when production finishes' : 'Bayar uang muka 50%, sisa dibayar setelah produksi selesai', icon: Wallet },
@@ -103,6 +106,25 @@ const BANK_ACCOUNTS = [
   useEffect(() => {
     fetchOrder();
   }, [orderCode]);
+
+  // Automatically transition from "Payment Completed" modal to Receipt view
+  useEffect(() => {
+    if (paymentModalStage !== 'completed') return;
+    const timer = setTimeout(() => {
+      setPaymentModalStage('receipt');
+    }, 1800);
+    return () => clearTimeout(timer);
+  }, [paymentModalStage]);
+
+  // Allow closing the completion modal with Escape
+  useEffect(() => {
+    if (paymentModalStage !== 'completed') return;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setPaymentModalStage(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [paymentModalStage]);
 
   const [fetchError, setFetchError] = useState(null);
 
@@ -208,13 +230,20 @@ const BANK_ACCOUNTS = [
       formData.append('payment_type', selectedType);
       formData.append('payment_proof', selectedFile);
 
-      await api.post('/payments/upload', formData, {
+      const response = await api.post('/payments/upload', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
 
       setUploadSuccess(true);
       setSelectedFile(null);
       setPreviewUrl(null);
+      setLastSubmittedPayment({
+        paymentType: selectedType,
+        amount,
+        submittedAt: new Date().toISOString(),
+        orderSnapshot: response?.data?.order ? { ...order, ...response.data.order } : order,
+      });
+      setPaymentModalStage('completed');
       fetchOrder();
     } catch (error) {
       console.error('Upload failed:', error);
@@ -612,13 +641,23 @@ const BANK_ACCOUNTS = [
                       ? <>Your order status is now <strong>Awaiting Verification</strong>. Our finance team will verify it within 1x24 business hours.</>
                       : <>Status pesanan Anda kini <strong>Menunggu Verifikasi</strong>. Tim finance kami akan memverifikasi dalam 1x24 jam kerja.</>}
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => { setUploadSuccess(false); setSelectedFile(null); setPreviewUrl(null); }}
-                    className="btn-glass mt-5 px-6 py-2.5 rounded-xl text-xs uppercase tracking-wider font-semibold"
-                  >
-                    {isEn ? 'Upload Another File' : 'Upload File Lain'}
-                  </button>
+                  <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setPaymentModalStage('receipt')}
+                      className="btn-gradient-primary inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs uppercase tracking-wider font-bold cursor-pointer"
+                    >
+                      <Receipt size={15} />
+                      <span>{isEn ? 'View Receipt' : 'Lihat Tampilan Struk'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setUploadSuccess(false); setSelectedFile(null); setPreviewUrl(null); }}
+                      className="btn-glass px-5 py-2.5 rounded-xl text-xs uppercase tracking-wider font-semibold cursor-pointer"
+                    >
+                      {isEn ? 'Upload Another File' : 'Upload File Lain'}
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <>
@@ -819,6 +858,173 @@ const BANK_ACCOUNTS = [
               order={{ ...order, payments: order.payments?.length ? order.payments : payments }}
               language={language}
               onClose={() => setShowKwitansiModal(false)}
+            />
+          )}
+
+          {/* Stage 1: Modal "Pembayaran Selesai" immediately after DP / Lunas upload */}
+          {paymentModalStage === 'completed' && typeof document !== 'undefined' && createPortal(
+            <div
+              className="fixed inset-0 z-[99999] bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fade-in"
+              onClick={() => setPaymentModalStage(null)}
+              role="dialog"
+              aria-modal="true"
+              aria-label={isEn ? 'Payment Completed' : 'Pembayaran Selesai'}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className={`relative w-full max-w-md rounded-3xl border p-6 sm:p-8 shadow-2xl overflow-hidden text-center ${
+                  isLight
+                    ? 'bg-white border-slate-200 text-slate-900'
+                    : 'bg-[#170e1c] border-white/15 text-white'
+                }`}
+              >
+                <div className="absolute -top-24 -right-24 w-48 h-48 bg-emerald-500/20 rounded-full blur-3xl pointer-events-none" />
+
+                {/* Top Close X */}
+                <button
+                  type="button"
+                  onClick={() => setPaymentModalStage(null)}
+                  className={`absolute top-4 right-4 w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer border ${
+                    isLight
+                      ? 'bg-slate-100 hover:bg-slate-200 border-slate-200 text-slate-700'
+                      : 'bg-white/10 hover:bg-white/20 border-white/15 text-white'
+                  }`}
+                  aria-label={isEn ? 'Close' : 'Tutup'}
+                >
+                  <X size={17} />
+                </button>
+
+                <div className="w-16 h-16 rounded-2xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 flex items-center justify-center mx-auto mb-4 shadow-lg shadow-emerald-500/20">
+                  <CheckCircle size={32} />
+                </div>
+
+                <span className="inline-block text-[10px] font-bold uppercase tracking-[2px] px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 mb-2">
+                  {lastSubmittedPayment?.paymentType === 'dp'
+                    ? (isEn ? 'DP 50% Payment' : 'Pembayaran DP 50%')
+                    : (isEn ? 'Full Settlement' : 'Pembayaran Lunas')}
+                </span>
+
+                <h3 className={`font-heading text-2xl sm:text-3xl tracking-wide mb-1.5 ${
+                  isLight ? 'text-slate-900' : 'text-white'
+                }`}>
+                  {isEn ? 'PAYMENT COMPLETED!' : 'PEMBAYARAN SELESAI!'}
+                </h3>
+
+                <p className={`text-xs sm:text-sm leading-relaxed mb-5 ${
+                  isLight ? 'text-slate-600' : 'text-zinc-300'
+                }`}>
+                  {lastSubmittedPayment?.paymentType === 'dp'
+                    ? (isEn
+                        ? 'Your DP payment proof has been submitted. Redirecting to your receipt...'
+                        : 'Bukti pembayaran DP Anda telah dikirim. Menyiapkan tampilan struk...')
+                    : (isEn
+                        ? 'Your full payment proof has been submitted. Redirecting to your receipt...'
+                        : 'Bukti pembayaran Lunas Anda telah dikirim. Menyiapkan tampilan struk...')}
+                </p>
+
+                <div className={`rounded-2xl border p-4 text-left space-y-2 text-xs mb-5 ${
+                  isLight ? 'bg-slate-50 border-slate-200' : 'bg-black/35 border-white/10'
+                }`}>
+                  <div className="flex justify-between gap-2">
+                    <span className={isLight ? 'text-slate-500' : 'text-zinc-400'}>
+                      {isEn ? 'Order Code' : 'Kode Pesanan'}
+                    </span>
+                    <span className="font-mono font-bold text-primary">{order.order_code}</span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className={isLight ? 'text-slate-500' : 'text-zinc-400'}>
+                      {isEn ? 'Payment Type' : 'Tipe Bayar'}
+                    </span>
+                    <span className="font-bold">
+                      {lastSubmittedPayment?.paymentType === 'dp'
+                        ? 'DP (50%)'
+                        : lastSubmittedPayment?.paymentType === 'pelunasan'
+                        ? (isEn ? 'Settlement (Lunas)' : 'Pelunasan (Lunas)')
+                        : (isEn ? 'Full Payment (Lunas)' : 'Bayar Full / Lunas')}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-2 pt-2 border-t border-current/10">
+                    <span className={isLight ? 'text-slate-500' : 'text-zinc-400'}>
+                      {isEn ? 'Amount Paid' : 'Nominal Pembayaran'}
+                    </span>
+                    <span className="font-mono font-bold text-emerald-400 text-sm">
+                      {formatRupiah(lastSubmittedPayment?.amount || 0)}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Progress bar indicating automatic receipt opening */}
+                <div className="w-full h-1.5 rounded-full bg-emerald-500/15 overflow-hidden mb-4">
+                  <div
+                    className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 rounded-full animate-pulse"
+                    style={{ width: '100%' }}
+                  />
+                </div>
+
+                <div className="flex flex-col sm:flex-row gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setPaymentModalStage('receipt')}
+                    className="btn-gradient-primary flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-xs font-bold uppercase tracking-wider cursor-pointer"
+                  >
+                    <Receipt size={15} />
+                    <span>{isEn ? 'View Receipt Now' : 'Lihat Struk Sekarang'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPaymentModalStage(null)}
+                    className={`py-3 px-5 rounded-xl border text-xs font-bold uppercase tracking-wider cursor-pointer transition-colors ${
+                      isLight
+                        ? 'bg-slate-100 hover:bg-slate-200 border-slate-200 text-slate-700'
+                        : 'bg-white/5 hover:bg-white/10 border-white/15 text-zinc-200'
+                    }`}
+                  >
+                    {isEn ? 'Close' : 'Tutup'}
+                  </button>
+                </div>
+              </div>
+            </div>,
+            document.body
+          )}
+
+          {/* Stage 2: Automatic Receipt Modal after DP / Lunas Payment */}
+          {paymentModalStage === 'receipt' && lastSubmittedPayment && (
+            <OrderReceipt
+              mode="modal"
+              order={{
+                ...(order || lastSubmittedPayment.orderSnapshot || {}),
+                payments: order?.payments?.length ? order.payments : payments,
+                paid_amount: Math.max(
+                  Number(order?.paid_amount || 0),
+                  totalPaid + Number(lastSubmittedPayment.amount || 0)
+                ),
+                remaining_amount: Math.max(
+                  0,
+                  Number(order?.total_price || 0) -
+                    Math.max(
+                      Number(order?.paid_amount || 0),
+                      totalPaid + Number(lastSubmittedPayment.amount || 0)
+                    )
+                ),
+                payment_status:
+                  order?.payment_status === 'paid'
+                    ? 'paid'
+                    : lastSubmittedPayment.paymentType === 'dp'
+                    ? 'waiting_verification'
+                    : 'waiting_verification',
+              }}
+              showActions={true}
+              language={language}
+              successBanner={{
+                title:
+                  lastSubmittedPayment.paymentType === 'dp'
+                    ? (isEn ? 'DP Payment Submitted!' : 'Pembayaran DP Selesai!')
+                    : (isEn ? 'Full Payment Submitted!' : 'Pembayaran Lunas Selesai!'),
+                subtitle: isEn
+                  ? 'Receipt is ready below. You can download, print, or close this window.'
+                  : 'Berikut tampilan struk Anda (dapat diunduh, dicetak, atau ditutup).',
+              }}
+              onClose={() => setPaymentModalStage(null)}
             />
           )}
         </div>

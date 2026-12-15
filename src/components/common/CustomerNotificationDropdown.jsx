@@ -30,8 +30,11 @@ export default function CustomerNotificationDropdown({
   const isEn = language === 'en';
   const isLight = theme === 'light';
 
-  const { notifications, unreadCount, markAsRead, fetchNotifications } =
+  const { notifications, unreadCount, markAsRead, markIdsAsRead, markAllAsRead, fetchNotifications } =
     useCustomerNotifStore();
+
+  const viewedIdsRef = useRef(new Set());
+  const prevIsOpenRef = useRef(false);
 
   // Close when clicked outside
   useEffect(() => {
@@ -84,6 +87,23 @@ export default function CustomerNotificationDropdown({
     if (filter === 'payments') return notifications.filter((n) => n.category === 'payment');
     return notifications;
   }, [notifications, filter]);
+
+  // Track notifications currently visible in open dropdown; auto-dismiss after viewing when closed
+  useEffect(() => {
+    if (isOpen) {
+      filteredNotifs.forEach((n) => viewedIdsRef.current.add(n.id));
+    }
+  }, [isOpen, filteredNotifs]);
+
+  useEffect(() => {
+    if (prevIsOpenRef.current && !isOpen) {
+      if (user?.id && viewedIdsRef.current.size > 0) {
+        markIdsAsRead(Array.from(viewedIdsRef.current), user.id);
+      }
+      viewedIdsRef.current.clear();
+    }
+    prevIsOpenRef.current = isOpen;
+  }, [isOpen, markIdsAsRead, user?.id]);
 
   if (!isAuthenticated || !user) return null;
 
@@ -145,16 +165,30 @@ export default function CustomerNotificationDropdown({
               </span>
             )}
           </div>
-          <button
-            type="button"
-            onClick={() => setIsOpen(false)}
-            className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
-              isLight ? 'text-slate-500 hover:text-slate-900 hover:bg-slate-200' : 'text-zinc-400 hover:text-white hover:bg-white/10'
-            }`}
-            title={isEn ? "Close" : "Tutup Notifikasi"}
-          >
-            <X size={18} />
-          </button>
+          <div className="flex items-center gap-1.5">
+            {notifications.length > 0 && (
+              <button
+                type="button"
+                onClick={() => user?.id && markAllAsRead(user.id)}
+                className={`px-2 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                  isLight ? 'text-primary hover:bg-primary/10' : 'text-primary hover:bg-primary/15'
+                }`}
+                title={isEn ? "Clear all viewed notifications" : "Bersihkan semua notifikasi"}
+              >
+                {isEn ? "Clear" : "Bersihkan"}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setIsOpen(false)}
+              className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                isLight ? 'text-slate-500 hover:text-slate-900 hover:bg-slate-200' : 'text-zinc-400 hover:text-white hover:bg-white/10'
+              }`}
+              title={isEn ? "Close" : "Tutup Notifikasi"}
+            >
+              <X size={18} />
+            </button>
+          </div>
         </div>
 
         {/* Filter Tabs */}

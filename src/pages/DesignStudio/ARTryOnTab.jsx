@@ -20,7 +20,11 @@ const getArStorageKey = (uid) =>
 
 function readPersistedAr(uid) {
   try {
-    return JSON.parse(localStorage.getItem(getArStorageKey(uid))) || null;
+    const data = JSON.parse(localStorage.getItem(getArStorageKey(uid))) || null;
+    if (data?.selectedDesign?.imageUrl?.startsWith('blob:')) {
+      data.selectedDesign = null;
+    }
+    return data;
   } catch {
     return null;
   }
@@ -191,11 +195,12 @@ export default function ARTryOnTab({ userId, isActive = true, design, selectedCo
     return getImageUrl(url);
   };
 
-  // Warm up the MediaPipe pose + hand models as soon as this tab mounts so
-  // opening the camera later doesn't wait on CDN downloads / GPU init.
+  // Warm up MediaPipe pose + hand models when AR Try-On tab becomes active
   useEffect(() => {
-    warmupMediaPipe();
-  }, []);
+    if (isActive) {
+      warmupMediaPipe();
+    }
+  }, [isActive]);
 
   // Pose detection
   const { landmarks, landmarksRef, worldLandmarksRef, segMaskRef, isModelLoaded, detect } = usePoseDetection({
@@ -244,6 +249,11 @@ export default function ARTryOnTab({ userId, isActive = true, design, selectedCo
       return;
     }
     setSelectedDesign({ id: Date.now(), imageUrl: previewUrl, source: 'upload' });
+  };
+
+  const handleBrokenDesign = () => {
+    if (selectedDesign) setSelectedDesign(null);
+    if (design?.imageUrl === shirtTexture) onDesignChange?.(null);
   };
 
   // Share a design chosen in AR with the rest of the studio (Mockup Editor,
@@ -471,7 +481,11 @@ export default function ARTryOnTab({ userId, isActive = true, design, selectedCo
                 <PanelHeader title="Desain & Warna" onCollapse={() => setLeftOpen(false)} />
                 <div>
                   <SectionLabel title="Desain" hint="Upload desainmu sendiri, atau buat dengan AI dari tombol di bawah kamera." />
-                  <DesignUpload onUploadDesign={handleUploadDesign} currentDesign={shirtTexture} />
+                  <DesignUpload
+              onUploadDesign={handleUploadDesign}
+              currentDesign={shirtTexture}
+              onImageError={handleBrokenDesign}
+            />
                   <p className="text-gray/80 text-[10px] mt-2 text-center">
                     {selectedDesign?.source === 'ai'
                       ? '✨ Dari AI Generate'
@@ -732,7 +746,11 @@ export default function ARTryOnTab({ userId, isActive = true, design, selectedCo
         <div className="lg:col-span-3 order-2 lg:order-1 space-y-4">
           <div className="bg-[#120a1c]/60 border border-white/10 rounded-2xl p-4">
             <SectionLabel title="Desain" hint="Upload desainmu sendiri, atau buat dengan AI dari tombol di bawah kamera." />
-            <DesignUpload onUploadDesign={handleUploadDesign} currentDesign={shirtTexture} />
+            <DesignUpload
+              onUploadDesign={handleUploadDesign}
+              currentDesign={shirtTexture}
+              onImageError={handleBrokenDesign}
+            />
             <p className="text-gray/80 text-[10px] mt-2 text-center">
               {selectedDesign?.source === 'ai'
                 ? '✨ Dari AI Generate'

@@ -40,7 +40,7 @@ export default function AIPromptComposer({ value, onChange, onSend, loading, dis
                 if (canSend) handleSend();
               }
             }}
-            placeholder="Ketik ide atau instruksi sablonmu di sini... (contoh: ilustrasi astronot gaya cyberpunk neon)"
+            placeholder="Create your design / Buat desain"
             className="ai-prompt-textarea w-full bg-[#120a1c] border border-white/10 rounded-xl px-4 py-3 text-white text-[13px] sm:text-[14px] placeholder:text-gray/50 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/40 transition-all resize-none min-h-[46px] max-h-[120px]"
             disabled={loading || disabled}
           />

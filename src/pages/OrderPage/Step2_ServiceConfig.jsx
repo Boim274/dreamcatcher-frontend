@@ -6,6 +6,11 @@ import { useThemeStore } from '../../store/themeStore';
 import Icon from '../../components/ui/Icon';
 import { useToast } from '../../components/ui/Toast';
 import { CheckCircle, Ruler, ChevronDown, Check, Sparkles, Layers, Hash, X, Shirt, Feather, ShieldCheck } from 'lucide-react';
+import BannerConfigurator from '../../components/order/BannerConfigurator';
+import {
+  BANNER_PRICE_PER_SQM,
+  validateBannerConfig,
+} from '../../utils/bannerPricing';
 
 const AREA_POSITION_ICONS = {
   standar_depan: 'layout',
@@ -39,23 +44,68 @@ const COLOR_HEX = {
 
 const LIGHT_COLORS = ['Putih', 'Abu-abu', 'Kuning', 'Cream'];
 
-const PRINT_POSITION_HIGHLIGHTS = {
-  standar_depan:    { x: 55, y: 30, w: 90, h: 60, label: 'Dada' },
-  dada_tengah:      { x: 70, y: 35, w: 60, h: 50, label: 'Tengah' },
-  dada_kiri:        { x: 40, y: 30, w: 50, h: 55, label: 'Kiri' },
-  dada_kanan:       { x: 110, y: 30, w: 50, h: 55, label: 'Kanan' },
-  standar_belakang: { x: 55, y: 30, w: 90, h: 60, label: 'Punggung' },
-  punggung_atas:    { x: 55, y: 20, w: 90, h: 40, label: 'Atas' },
-  lengan_kiri:      { x: 10, y: 30, w: 35, h: 35, label: 'Lengan' },
-  lengan_kanan:     { x: 155, y: 30, w: 35, h: 35, label: 'Lengan' },
-};
+function parsePrintDimensions(printSize, customWidth, customHeight) {
+  if (!printSize) return null;
+  if (printSize.includes('custom')) {
+    const w = parseFloat(customWidth);
+    const h = parseFloat(customHeight);
+    if (w > 0 && h > 0) return { width: w, height: h, tag: 'Custom' };
+    return null;
+  }
+  const match = String(printSize).match(/^(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)$/i);
+  if (!match) return null;
+  const width = parseFloat(match[1]);
+  const height = parseFloat(match[2]);
+  const tagMap = { '20x13': 'A5', '28x20': 'A4', '28x40': 'A3' };
+  return { width, height, tag: tagMap[printSize.toLowerCase()] || null };
+}
 
-function PrintAreaDiagram({ position, areaIndex, language, td }) {
+function PrintAreaDiagram({
+  position,
+  areaIndex,
+  isLongSleeve = false,
+  printSize = '',
+  customWidth = '',
+  customHeight = '',
+  isLight = false,
+  language,
+  td,
+}) {
   const isFront = position?.includes('depan') || position?.includes('dada') || position === 'standar_depan';
   const isBack = position?.includes('belakang') || position?.includes('punggung');
   const isSleeve = position?.includes('lengan');
   const showBack = isBack && !isFront;
-  const hl = PRINT_POSITION_HIGHLIGHTS[position];
+  const dims = parsePrintDimensions(printSize, customWidth, customHeight);
+
+  // Proportional highlight box inside centered 240x220 torso (torso body: x 72..168, y 28..200)
+  const getHighlightBox = () => {
+    switch (position) {
+      case 'standar_depan':
+        return { x: 85, y: 54, w: 70, h: 78, label: 'Dada' };
+      case 'dada_tengah':
+        return { x: 92, y: 58, w: 56, h: 52, label: 'Tengah' };
+      case 'dada_kiri':
+        return { x: 126, y: 56, w: 30, h: 32, label: 'Kiri' };
+      case 'dada_kanan':
+        return { x: 84, y: 56, w: 30, h: 32, label: 'Kanan' };
+      case 'standar_belakang':
+        return { x: 85, y: 48, w: 70, h: 86, label: 'Punggung' };
+      case 'punggung_atas':
+        return { x: 85, y: 38, w: 70, h: 38, label: 'Atas' };
+      case 'lengan_kanan':
+        return isLongSleeve
+          ? { x: 35, y: 66, w: 24, h: 42, label: 'Lengan Kanan' }
+          : { x: 31, y: 56, w: 28, h: 28, label: 'Lengan Kanan' };
+      case 'lengan_kiri':
+        return isLongSleeve
+          ? { x: 181, y: 66, w: 24, h: 42, label: 'Lengan Kiri' }
+          : { x: 181, y: 56, w: 28, h: 28, label: 'Lengan Kiri' };
+      default:
+        return null;
+    }
+  };
+
+  const hl = getHighlightBox();
 
   const posText = (() => {
     if (isFront) return language === 'en' ? 'Front' : 'Depan';
@@ -67,55 +117,144 @@ function PrintAreaDiagram({ position, areaIndex, language, td }) {
     return hl?.label ? td(hl.label) : '';
   })();
 
+  const shirtFill = isLight ? '#f1f5f9' : '#231c2c';
+  const shirtInnerFill = isLight ? '#e2e8f0' : '#181220';
+  const shirtStroke = isLight ? '#64748b' : '#7c6f91';
+  const seamStroke = isLight ? '#94a3b8' : '#4a3f5c';
+
   return (
-    <div className="mt-2.5 flex flex-col items-center">
-      <svg viewBox="0 0 200 220" className="w-28 h-32 sm:w-32 sm:h-36" fill="none" xmlns="http://www.w3.org/2000/svg">
-        {/* T-shirt outline */}
-        <path
-          d="M55 10 L30 30 L10 80 L40 90 L40 210 L160 210 L160 90 L190 80 L170 30 L145 10 Z"
-          fill="#2a2a2a"
-          stroke="#555"
-          strokeWidth="1.5"
-        />
-        {/* Collar */}
-        <path
-          d="M55 10 Q100 25 145 10"
-          fill="none"
-          stroke="#555"
-          strokeWidth="1.5"
-        />
-        {/* Sleeve lines */}
-        <line x1="40" y1="90" x2="10" y2="80" stroke="#555" strokeWidth="1" />
-        <line x1="160" y1="90" x2="190" y2="80" stroke="#555" strokeWidth="1" />
+    <div className="mt-1 flex flex-col items-center w-full">
+      <div className="flex items-center gap-2 mb-1.5">
+        <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
+          isLight
+            ? 'bg-slate-100 border-slate-200 text-slate-600'
+            : 'bg-white/5 border-white/10 text-zinc-300'
+        }`}>
+          {isLongSleeve
+            ? (language === 'en' ? 'Long Sleeve Model' : 'Model Lengan Panjang')
+            : (language === 'en' ? 'Short Sleeve Model' : 'Model Lengan Pendek')}
+        </span>
+      </div>
+
+      <svg viewBox="0 0 240 220" className="w-44 h-40 sm:w-48 sm:h-44 drop-shadow-sm" fill="none" xmlns="http://www.w3.org/2000/svg">
+        {isLongSleeve ? (
+          <>
+            {/* Anatomical Long Sleeve Shirt Silhouette */}
+            <path
+              d="M96 22 C108 33 132 33 144 22 L170 30 C180 34 186 44 191 58 L224 176 L200 183 L170 86 L170 198 C170 201 168 203 165 203 L75 203 C72 203 70 201 70 198 L70 86 L40 183 L16 176 L49 58 C54 44 60 34 70 30 Z"
+              fill={shirtFill}
+              stroke={shirtStroke}
+              strokeWidth="1.8"
+              strokeLinejoin="round"
+            />
+            {/* Ribbed Wrist Cuffs */}
+            <path d="M16 176 L40 183 L36 194 L12 187 Z" fill={shirtInnerFill} stroke={shirtStroke} strokeWidth="1.6" strokeLinejoin="round" />
+            <path d="M224 176 L200 183 L204 194 L228 187 Z" fill={shirtInnerFill} stroke={shirtStroke} strokeWidth="1.6" strokeLinejoin="round" />
+            {/* Armhole seams */}
+            <path d="M70 86 C74 68 74 48 70 30" stroke={seamStroke} strokeWidth="1.1" strokeDasharray="2 2" />
+            <path d="M170 86 C166 68 166 48 170 30" stroke={seamStroke} strokeWidth="1.1" strokeDasharray="2 2" />
+          </>
+        ) : (
+          <>
+            {/* Anatomical Short Sleeve Shirt Silhouette */}
+            <path
+              d="M96 22 C108 33 132 33 144 22 L172 30 C180 34 188 42 195 52 L218 84 L190 100 L170 76 L170 198 C170 201 168 203 165 203 L75 203 C72 203 70 201 70 198 L70 76 L50 100 L22 84 L45 52 C52 42 60 34 68 30 Z"
+              fill={shirtFill}
+              stroke={shirtStroke}
+              strokeWidth="1.8"
+              strokeLinejoin="round"
+            />
+            {/* Short Sleeve Hem Stitch Lines */}
+            <line x1="25" y1="81" x2="52" y2="96" stroke={seamStroke} strokeWidth="1.1" strokeDasharray="2 2" />
+            <line x1="215" y1="81" x2="188" y2="96" stroke={seamStroke} strokeWidth="1.1" strokeDasharray="2 2" />
+            {/* Armhole seams */}
+            <path d="M70 76 C73 60 73 45 70 30" stroke={seamStroke} strokeWidth="1.1" strokeDasharray="2 2" />
+            <path d="M170 76 C167 60 167 45 170 30" stroke={seamStroke} strokeWidth="1.1" strokeDasharray="2 2" />
+          </>
+        )}
+
+        {/* Ribbed Crew-Neck Collar */}
+        {showBack ? (
+          <path
+            d="M96 22 C108 28 132 28 144 22 C133 31 107 31 96 22 Z"
+            fill={shirtInnerFill}
+            stroke={shirtStroke}
+            strokeWidth="1.4"
+          />
+        ) : (
+          <>
+            <path
+              d="M96 22 C108 34 132 34 144 22 C135 41 105 41 96 22 Z"
+              fill={shirtInnerFill}
+              stroke={shirtStroke}
+              strokeWidth="1.4"
+            />
+            <path
+              d="M93 24 C107 43 133 43 147 24"
+              fill="none"
+              stroke={seamStroke}
+              strokeWidth="1.1"
+            />
+          </>
+        )}
+
+        {/* Bottom Hem Stitch Line */}
+        <line x1="72" y1="196" x2="168" y2="196" stroke={seamStroke} strokeWidth="1.1" strokeDasharray="2 2" />
 
         {/* Back label */}
         {showBack && (
-          <text x="100" y="15" textAnchor="middle" fill="#888" fontSize="8" fontWeight="600">
-            {language === 'en' ? 'BACK' : 'BELAKANG'}
+          <text x="120" y="16" textAnchor="middle" fill="#ec4899" fontSize="8" fontWeight="700" letterSpacing="1">
+            {language === 'en' ? 'BACK VIEW' : 'TAMPAK BELAKANG'}
           </text>
         )}
 
-        {/* Highlight area */}
+        {/* Highlight print area + live W x H ruler indicator */}
         {hl && position && (
-          <rect
-            x={hl.x}
-            y={hl.y}
-            width={hl.w}
-            height={hl.h}
-            rx="4"
-            fill="rgba(59, 130, 246, 0.35)"
-            stroke="#3b82f6"
-            strokeWidth="2"
-            strokeDasharray="4 2"
-          />
+          <g>
+            <rect
+              x={hl.x}
+              y={hl.y}
+              width={hl.w}
+              height={hl.h}
+              rx="4"
+              fill="rgba(236, 72, 153, 0.24)"
+              stroke="#ec4899"
+              strokeWidth="1.8"
+              strokeDasharray="4 2"
+            />
+            {dims && (
+              <>
+                <text
+                  x={hl.x + hl.w / 2}
+                  y={hl.y + hl.h / 2 + 3}
+                  textAnchor="middle"
+                  fill={isLight ? '#be185d' : '#f9a8d4'}
+                  fontSize="8.5"
+                  fontWeight="700"
+                >
+                  {`${dims.width}×${dims.height}`}
+                </text>
+              </>
+            )}
+          </g>
         )}
       </svg>
+
       {hl && position ? (
-        <p className="text-primary text-[11px] font-medium mt-1">
-          {language === 'en' ? `Area ${areaIndex + 1}: ${posText}` : `Area ${areaIndex + 1}: ${posText}`}
-        </p>
+        <div className="mt-1 text-center space-y-0.5">
+          <p className="text-primary text-xs font-semibold">
+            {language === 'en' ? `Area ${areaIndex + 1}: ${posText}` : `Area ${areaIndex + 1}: ${posText}`}
+          </p>
+          {dims && (
+            <p className={`text-[11px] font-mono ${isLight ? 'text-slate-600' : 'text-zinc-300'}`}>
+              {language === 'en'
+                ? `W ${dims.width} cm × H ${dims.height} cm`
+                : `Lebar ${dims.width} cm × Panjang ${dims.height} cm`}
+            </p>
+          )}
+        </div>
       ) : (
-        <p className="text-gray-400 text-[10px] mt-1">
+        <p className="text-gray-400 text-[11px] mt-1">
           {language === 'en' ? 'Select position to view diagram' : 'Pilih posisi untuk melihat visual'}
         </p>
       )}
@@ -387,6 +526,9 @@ export default function Step2ServiceConfig() {
     selectedService,
     config,
     setConfig,
+    bannerConfig,
+    setBannerConfig,
+    bannerDesign,
     printAreas,
     setPrintAreaPosition,
     setPrintAreaSize,
@@ -452,12 +594,15 @@ export default function Step2ServiceConfig() {
     }
   }, [isKaos, config.shirtModel, setConfig]);
 
+  const bannerValidation = isBanner ? validateBannerConfig(bannerConfig) : { isValid: true, errors: {} };
+  const bannerRatePerSqm = Number(options.price_per_sqm || selectedService.base_price) || BANNER_PRICE_PER_SQM;
+
   const errors = {
     shirtModel: isKaos && !config.shirtModel,
     sablonType: isKaos && !config.sablonType,
     purchaseMethod: isKaos && !config.purchaseMethod,
     color: isKaos && !config.color,
-    material: (isKaos || isBanner || isStiker) && !config.material,
+    material: (isKaos || isStiker) && !config.material,
     sizeCategory: isKaos && (!config.sizeCategory || config.sizeCategory === 'anak'),
     areaCount: isKaos && !config.areaCount,
     areas: isKaos ? printAreas.map((a) => ({
@@ -466,8 +611,9 @@ export default function Step2ServiceConfig() {
     })) : [],
     duplicatePosition:
       isKaos && printAreas.length === 2 && !!printAreas[0].position && printAreas[0].position === printAreas[1].position,
-    size: (isBanner || isStiker) && !config.size,
+    size: isStiker && !config.size,
     position: isBordir && !config.position,
+    banner: bannerValidation.errors,
   };
 
   const handleNext = () => {
@@ -494,8 +640,14 @@ export default function Step2ServiceConfig() {
       }
       if (errors.duplicatePosition) { toast.warning(language === 'en' ? 'Print positions for both areas cannot be the same' : 'Posisi cetak kedua area tidak boleh sama'); return; }
     } else if (isBanner) {
-      if (errors.size) { toast.warning(language === 'en' ? 'Please select banner size' : 'Pilih ukuran banner'); return; }
-      if (errors.material) { toast.warning(language === 'en' ? 'Please select banner material' : 'Pilih bahan banner'); return; }
+      if (bannerValidation.errors.lengthCm) {
+        toast.warning(language === 'en' ? 'Enter valid banner length (> 0 cm)' : 'Masukkan panjang banner yang valid (> 0 cm)');
+        return;
+      }
+      if (bannerValidation.errors.widthCm) {
+        toast.warning(language === 'en' ? 'Enter valid banner width (> 0 cm)' : 'Masukkan lebar banner yang valid (> 0 cm)');
+        return;
+      }
     } else if (isStiker) {
       if (errors.material) { toast.warning(language === 'en' ? 'Please select sticker material' : 'Pilih bahan stiker'); return; }
       if (errors.size) { toast.warning(language === 'en' ? 'Please select sticker size' : 'Pilih ukuran stiker'); return; }
@@ -631,7 +783,9 @@ export default function Step2ServiceConfig() {
           <h2 className={`font-heading text-lg sm:text-2xl tracking-[1.5px] mt-1.5 sm:mt-2 ${
             isLight ? 'text-slate-900' : 'text-white'
           }`}>
-            {language === 'en' ? 'SERVICE CONFIGURATION' : 'KONFIGURASI LAYANAN'}
+            {isBanner
+              ? (language === 'en' ? 'BANNER SIZE & MATERIAL' : 'UKURAN & BAHAN BANNER')
+              : (language === 'en' ? 'SERVICE CONFIGURATION' : 'KONFIGURASI LAYANAN')}
           </h2>
         </div>
         <div className="text-right">
@@ -1041,10 +1195,20 @@ export default function Step2ServiceConfig() {
                       />
 
                       {/* Shirt Placement Diagram */}
-                      <div className={`mt-3 p-3 rounded-2xl border flex justify-center ${
+                      <div className={`mt-3 p-3.5 rounded-2xl border flex justify-center ${
                         isLight ? 'bg-white border-slate-200' : 'bg-black/30 border-white/5'
                       }`}>
-                        <PrintAreaDiagram position={area.position} areaIndex={index} language={language} td={td} />
+                        <PrintAreaDiagram
+                          position={area.position}
+                          areaIndex={index}
+                          isLongSleeve={config.shirtModelId === 'long_sleeve' || (config.shirtModel || '').toLowerCase().includes('panjang')}
+                          printSize={area.printSize}
+                          customWidth={area.customWidth}
+                          customHeight={area.customHeight}
+                          isLight={isLight}
+                          language={language}
+                          td={td}
+                        />
                       </div>
                     </div>
 
@@ -1130,6 +1294,69 @@ export default function Step2ServiceConfig() {
                         </div>
                       )}
 
+                      {/* Dimension Width x Length Preview Card */}
+                      {(() => {
+                        const dims = parsePrintDimensions(area.printSize, area.customWidth, area.customHeight);
+                        return (
+                          <div
+                            className={`mt-3 p-3 rounded-2xl border ${
+                              isLight ? 'bg-white border-slate-200' : 'bg-black/30 border-white/5'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2 mb-2">
+                              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-primary">
+                                <Ruler size={13} className="shrink-0" />
+                                {language === 'en' ? 'Print Dimensions' : 'Detail Ukuran Panjang & Lebar'}
+                              </span>
+                              {dims?.tag && (
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-primary/15 text-primary border border-primary/25">
+                                  {dims.tag}
+                                </span>
+                              )}
+                            </div>
+
+                            {dims ? (
+                              <div className="grid grid-cols-2 gap-2.5">
+                                <div className={`p-2.5 rounded-xl border text-center ${
+                                  isLight ? 'bg-slate-50 border-slate-200' : 'bg-white/[0.03] border-white/10'
+                                }`}>
+                                  <span className={`text-[10px] uppercase tracking-wider block ${
+                                    isLight ? 'text-slate-500' : 'text-zinc-400'
+                                  }`}>
+                                    {language === 'en' ? 'Width' : 'Lebar'}
+                                  </span>
+                                  <span className={`font-mono font-bold text-sm ${
+                                    isLight ? 'text-slate-900' : 'text-white'
+                                  }`}>
+                                    {dims.width} cm
+                                  </span>
+                                </div>
+                                <div className={`p-2.5 rounded-xl border text-center ${
+                                  isLight ? 'bg-slate-50 border-slate-200' : 'bg-white/[0.03] border-white/10'
+                                }`}>
+                                  <span className={`text-[10px] uppercase tracking-wider block ${
+                                    isLight ? 'text-slate-500' : 'text-zinc-400'
+                                  }`}>
+                                    {language === 'en' ? 'Height / Length' : 'Panjang / Tinggi'}
+                                  </span>
+                                  <span className={`font-mono font-bold text-sm ${
+                                    isLight ? 'text-slate-900' : 'text-white'
+                                  }`}>
+                                    {dims.height} cm
+                                  </span>
+                                </div>
+                              </div>
+                            ) : (
+                              <p className={`text-[11px] ${isLight ? 'text-slate-500' : 'text-zinc-400'}`}>
+                                {language === 'en'
+                                  ? 'Select an artwork size above to display width & length (cm).'
+                                  : 'Pilih ukuran gambar di atas untuk melihat ukuran lebar & panjang (cm).'}
+                              </p>
+                            )}
+                          </div>
+                        );
+                      })()}
+
                       {/* Area Summary Pill */}
                       {posLabel && sizeLabel && (
                         <div className={`mt-3 p-2.5 rounded-xl border flex items-center gap-2 text-xs ${
@@ -1152,58 +1379,19 @@ export default function Step2ServiceConfig() {
         </div>
       )}
 
-      {/* Banner Configuration */}
+      {/* Banner Configuration — Step 1: ONLY Dimensions (cm) & Material (Flexi Banner) */}
       {isBanner && (
-        <div className={`space-y-6 relative ${openDropdownId ? 'z-30' : 'z-10'}`}>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            <CustomDropdown
-              id="dropdown-banner-size"
-              isOpen={openDropdownId === 'banner-size'}
-              onToggle={(open) => setOpenDropdownId(open ? 'banner-size' : null)}
-              label={language === 'en' ? 'Banner Size' : 'Ukuran Banner'}
-              required
-              description={language === 'en'
-                ? 'Choose banner size as needed (in meters).'
-                : 'Pilih ukuran banner sesuai kebutuhan. Ukuran dalam meter.'}
-              value={config.size}
-              onChange={(val) => setConfig({ size: val })}
-              options={(options.sizes || []).map((size) => ({
-                value: size,
-                label: `${size} meter`,
-              }))}
-              placeholder={language === 'en' ? 'Select banner size...' : 'Pilih ukuran banner...'}
-              error={showErrors && errors.size}
-              errorMessage={language === 'en' ? 'Select a banner size' : 'Pilih salah satu ukuran banner'}
-              isLight={isLight}
-            />
-
-            <CustomDropdown
-              id="dropdown-banner-material"
-              isOpen={openDropdownId === 'banner-material'}
-              onToggle={(open) => setOpenDropdownId(open ? 'banner-material' : null)}
-              label={language === 'en' ? 'Banner Material' : 'Bahan Banner'}
-              required
-              description={language === 'en'
-                ? 'Waterproof flexi for outdoor or sharp vinyl for indoor.'
-                : 'Flexi tahan air & outdoor. Vinyl tajam indoor. Backlight transparan khusus box neon.'}
-              value={config.material}
-              onChange={(val) => setConfig({ material: val })}
-              options={(options.materials || []).map((mat) => ({
-                value: mat,
-                label: td(mat),
-                subtitle: mat === 'Flexi Chinch'
-                  ? (language === 'en' ? 'Waterproof & durable outdoor' : 'Tahan air & cuaca outdoor')
-                  : mat === 'Vinyl'
-                  ? (language === 'en' ? 'Sharp finish indoor' : 'Resolusi tajam indoor')
-                  : null,
-              }))}
-              placeholder={language === 'en' ? 'Select banner material...' : 'Pilih bahan banner...'}
-              error={showErrors && errors.material}
-              errorMessage={language === 'en' ? 'Select a banner material' : 'Pilih salah satu bahan banner'}
-              isLight={isLight}
-            />
-          </div>
-        </div>
+        <BannerConfigurator
+          bannerConfig={bannerConfig}
+          onChange={setBannerConfig}
+          pricePerSqm={bannerRatePerSqm}
+          showErrors={showErrors}
+          showDimensions={true}
+          showMaterial={true}
+          showQuantity={false}
+          isLight={isLight}
+          language={language}
+        />
       )}
 
       {/* Stiker Configuration */}

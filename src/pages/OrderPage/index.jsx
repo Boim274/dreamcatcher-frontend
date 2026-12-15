@@ -54,7 +54,7 @@ export default function OrderPage() {
     if (!serviceParam) {
       setIsResolvingService(false);
       if (!selectedService) {
-        navigate('/layanan', { replace: true });
+        navigate('/layanan/kaos', { replace: true });
       }
       return;
     }
@@ -107,7 +107,7 @@ export default function OrderPage() {
     return () => {
       isMounted = false;
     };
-  }, [serviceParam, modelParam, services, selectService, setStep, fetchServices]);
+  }, [serviceParam, modelParam, services, selectedService, selectService, setStep, fetchServices, navigate]);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -123,7 +123,40 @@ export default function OrderPage() {
   }, []);
 
   const renderStep = () => {
-    if (!selectedService) return null;
+    if (!selectedService) {
+      return (
+        <div className={`rounded-3xl border p-8 sm:p-10 text-center space-y-4 ${
+          isLight ? 'bg-white border-slate-200 shadow-sm' : 'bg-white/[0.03] border-white/10'
+        }`}>
+          <h2 className={`font-heading text-xl tracking-wide ${isLight ? 'text-slate-900' : 'text-white'}`}>
+            {isEn ? 'Select a Product or Service First' : 'Pilih Model Kaos atau Layanan Terlebih Dahulu'}
+          </h2>
+          <p className={`text-xs sm:text-sm max-w-md mx-auto ${isLight ? 'text-slate-600' : 'text-zinc-400'}`}>
+            {isEn
+              ? 'Your previous configuration has been saved or cleared. Choose a t-shirt model or service to start customizing.'
+              : 'Belum ada layanan yang sedang dikonfigurasi. Silakan pilih model kaos atau layanan cetak untuk memulai pesanan baru.'}
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => navigate('/layanan/kaos')}
+              className="btn-gradient-primary px-6 py-3 rounded-2xl text-xs font-bold uppercase tracking-wider shadow-lg shadow-primary/25 cursor-pointer"
+            >
+              {isEn ? 'Choose T-Shirt Model' : 'Pilih Model Kaos'}
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/layanan')}
+              className={`px-5 py-3 rounded-2xl border text-xs font-bold uppercase tracking-wider cursor-pointer transition-colors ${
+                isLight ? 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200' : 'bg-white/5 border-white/10 text-zinc-200 hover:bg-white/10'
+              }`}
+            >
+              {isEn ? 'All Services (Banner, etc.)' : 'Semua Layanan (Banner, dll.)'}
+            </button>
+          </div>
+        </div>
+      );
+    }
     switch (currentStep) {
       case 2: return <Step2ServiceConfig />;
       case 3: return <Step3Quantity />;
